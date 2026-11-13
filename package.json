@@ -1,0 +1,23 @@
+{
+  "name": "dapur-tiktok-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "TikTok-style Recipe & Cooking Tutorial Video Platform",
+  "packageManager": "pnpm@12.6.0",
+  "scripts": {
+    "dev": "pnpm --filter @dapur/api start:dev",
+    "build": "pnpm --filter @dapur/database build && pnpm --filter @dapur/api build",
+    "start": "pnpm --filter @dapur/api start:prod",
+    "db:generate": "pnpm --filter @dapur/database db:generate",
+    "db:push": "pnpm --filter @dapur/database db:push",
+    "db:migrate": "pnpm --filter @dapur/database db:migrate",
+    "db:studio": "pnpm --filter @dapur/database db:studio",
+    "db:seed": "pnpm --filter @dapur/database db:seed",
+    "lint": "pnpm -r run lint",
+    "format": "prettier --write \"**/*.{ts,js,json,md}\""
+  },
+  "devDependencies": {
+    "prettier": "^3.5.0",
+    "typescript": "^5.7.0"
+  }
+}

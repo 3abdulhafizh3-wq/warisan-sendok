@@ -1,0 +1,339 @@
+// Prisma schema for Dapur TikTok (Cooking Video Recipe Platform)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// ENUMS
+// ==========================================
+
+enum Role {
+  USER
+  CREATOR
+  ADMIN
+}
+
+enum AuthProvider {
+  LOCAL
+  GOOGLE
+}
+
+enum OtpType {
+  REGISTRATION
+  LOGIN
+  PASSWORD_RESET
+}
+
+enum DifficultyLevel {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum RecipeCategory {
+  MAIN_COURSE
+  SNACK
+  DESSERT
+  BEVERAGE
+  BREAKFAST
+  VEGAN
+  HEALTHY
+  TRADITIONAL
+  STREET_FOOD
+  QUICK_AND_EASY
+}
+
+enum RecipeStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+// ==========================================
+// USER & AUTHENTICATION
+// ==========================================
+
+model User {
+  id              String       @id @default(cuid())
+  email           String       @unique
+  username        String       @unique
+  displayName     String
+  bio             String?      @db.Text
+  avatarUrl       String?
+  coverUrl        String?
+  passwordHash    String?      // Optional for Google OAuth users
+  googleId        String?      @unique
+  authProvider    AuthProvider @default(LOCAL)
+  isEmailVerified Boolean      @default(false)
+  role            Role         @default(USER)
+
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  // Relations
+  recipes         Recipe[]
+  comments        Comment[]
+  recipeLikes     PostLike[]
+  commentLikes    CommentLike[]
+  bookmarks       Bookmark[]
+  otps            OtpVerification[]
+
+  // TikTok Follower System
+  following       Follow[]     @relation("UserFollowing")
+  followers       Follow[]     @relation("UserFollowers")
+
+  @@index([email])
+  @@index([username])
+  @@index([googleId])
+  @@map("users")
+}
+
+model OtpVerification {
+  id        String   @id @default(cuid())
+  email     String
+  code      String   // 6 digit OTP (e.g. "849201")
+  type      OtpType  @default(REGISTRATION)
+  expiresAt DateTime
+  isUsed    Boolean  @default(false)
+  attempts  Int      @default(0) // Prevent brute-force, max 3-5 tries
+
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([email, type, isUsed])
+  @@map("otp_verifications")
+}
+
+model Follow {
+  followerId  String
+  followingId String
+  createdAt   DateTime @default(now())
+
+  follower    User     @relation("UserFollowing", fields: [followerId], references: [id], onDelete: Cascade)
+  following   User     @relation("UserFollowers", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@id([followerId, followingId])
+  @@index([followerId])
+  @@index([followingId])
+  @@map("follows")
+}
+
+// ==========================================
+// RECIPE POST (TIKTOK STYLE VIDEO RECIPE)
+// ==========================================
+
+model Recipe {
+  id              String          @id @default(cuid())
+  title           String          // e.g. "Nasi Goreng Kampung Spesial"
+  slug            String          @unique
+  description     String?         @db.Text // Caption + hashtags
+  
+  // Video details (TikTok vertical video)
+  videoUrl        String          // Video storage URL (Cloudinary / S3 / CDN)
+  thumbnailUrl    String          // Cover frame
+  videoDuration   Int             // Duration in seconds (e.g., 45s)
+  aspectRatio     String          @default("9:16") // Vertical video
+  
+  // Recipe details
+  prepTimeMinutes Int?            // Time to prepare ingredients
+  cookTimeMinutes Int?            // Time to cook
+  difficulty      DifficultyLevel @default(EASY)
+  servings        Int?            // e.g., 2-3 porsi
+  category        RecipeCategory  @default(MAIN_COURSE)
+  status          RecipeStatus    @default(PUBLISHED)
+
+  // Engagement Counters (denormalized for fast TikTok feed query)
+  viewCount       Int             @default(0)
+  likeCount       Int             @default(0)
+  commentCount    Int             @default(0)
+  bookmarkCount   Int             @default(0)
+  shareCount      Int             @default(0)
+
+  // Author
+  authorId        String
+  author          User            @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  // Relations
+  ingredients     RecipeIngredient[]
+  steps           RecipeStep[]
+  comments        Comment[]
+  likes           PostLike[]
+  bookmarks       Bookmark[]
+  tags            RecipeTag[]
+  gallery         RecipeIngredientGallery[]
+
+  @@index([authorId])
+  @@index([status, createdAt])
+  @@index([category])
+  @@map("recipes")
+}
+
+// ==========================================
+// INGREDIENTS WITH PHOTOS ("FOTO BAHAN-BAHANNYA")
+// ==========================================
+
+model RecipeIngredient {
+  id          String   @id @default(cuid())
+  recipeId    String
+  recipe      Recipe   @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+
+  name        String   // e.g. "Daging Ayam Fillet", "Kecap Manis", "Bawang Merah"
+  amount      Float?   // e.g. 250
+  unit        String?  // e.g. "gram", "sdm", "siung", "ml", "butir"
+  photoUrl    String?  // Foto bahan-bahannya
+  notes       String?  // e.g. "Cincang halus", "Boleh diganti tahu untuk versi vegan"
+  orderIndex  Int      @default(0)
+
+  createdAt   DateTime @default(now())
+
+  @@index([recipeId])
+  @@map("recipe_ingredients")
+}
+
+// Extra gallery photos for ingredients / preparation overview
+model RecipeIngredientGallery {
+  id         String   @id @default(cuid())
+  recipeId   String
+  recipe     Recipe   @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+
+  photoUrl   String   // URL foto kumpulan bahan / foto meja persiapan
+  caption    String?  // e.g. "Semua bumbu halus & bahan siap ditumis"
+  orderIndex Int      @default(0)
+
+  createdAt  DateTime @default(now())
+
+  @@index([recipeId])
+  @@map("recipe_ingredient_galleries")
+}
+
+// Step by Step cooking instructions synced to video timestamps
+model RecipeStep {
+  id              String   @id @default(cuid())
+  recipeId        String
+  recipe          Recipe   @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+
+  stepNumber      Int      // 1, 2, 3...
+  title           String?  // e.g. "Tumis Bumbu"
+  instruction     String   @db.Text
+  videoTimestamp  Int?     // Seconds mark on the video (e.g. 15 for 0:15)
+  photoUrl        String?  // Optional snapshot photo of this step
+
+  createdAt       DateTime @default(now())
+
+  @@index([recipeId, stepNumber])
+  @@map("recipe_steps")
+}
+
+// ==========================================
+// COMMENTS & INTERACTIONS
+// ==========================================
+
+model Comment {
+  id             String        @id @default(cuid())
+  recipeId       String
+  recipe         Recipe        @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+
+  userId         String
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  content        String        @db.Text
+  videoTimestamp Int?          // Optional: timestamp comment (e.g., at 0:25)
+  likeCount      Int           @default(0)
+
+  // Threaded / Nested comments (Reply to comment)
+  parentId       String?
+  parent         Comment?      @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies        Comment[]     @relation("CommentReplies")
+
+  likes          CommentLike[]
+
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@index([recipeId, createdAt])
+  @@index([userId])
+  @@index([parentId])
+  @@map("comments")
+}
+
+model PostLike {
+  id        String   @id @default(cuid())
+  recipeId  String
+  recipe    Recipe   @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([recipeId, userId])
+  @@index([userId])
+  @@index([recipeId])
+  @@map("post_likes")
+}
+
+model CommentLike {
+  id        String   @id @default(cuid())
+  commentId String
+  comment   Comment  @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([commentId, userId])
+  @@index([userId])
+  @@index([commentId])
+  @@map("comment_likes")
+}
+
+model Bookmark {
+  id             String   @id @default(cuid())
+  recipeId       String
+  recipe         Recipe   @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  collectionName String   @default("Favorites")
+
+  createdAt      DateTime @default(now())
+
+  @@unique([recipeId, userId])
+  @@index([userId])
+  @@index([recipeId])
+  @@map("bookmarks")
+}
+
+// ==========================================
+// TAGS & DISCOVERY
+// ==========================================
+
+model Tag {
+  id        String      @id @default(cuid())
+  name      String      @unique // e.g. "resepsimple", "masakanindonesia", "dietsehat"
+  recipes   RecipeTag[]
+  createdAt DateTime    @default(now())
+
+  @@map("tags")
+}
+
+model RecipeTag {
+  recipeId String
+  tagId    String
+  recipe   Recipe @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  tag      Tag    @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([recipeId, tagId])
+  @@index([recipeId])
+  @@index([tagId])
+  @@map("recipe_tags")
+}

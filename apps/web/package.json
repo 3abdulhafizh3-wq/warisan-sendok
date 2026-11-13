@@ -1,0 +1,9 @@
+{
+  "name": "@dapur/web",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "echo 'Frontend ready to be configured when frontend design details are provided.'",
+    "build": "echo 'Build script ready.'"
+  }
+}
