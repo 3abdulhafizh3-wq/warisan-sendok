@@ -98,15 +98,6 @@ export const AccountSidebar: React.FC<AccountSidebarProps> = ({
     e.target.value = '';
   };
 
-  const handleRemoveAvatar = () => {
-    const updated: UserAccountData = {
-      ...user,
-      avatarUrl: undefined,
-    };
-    localStorage.setItem('dapur_user', JSON.stringify(updated));
-    onUpdateUser?.(updated);
-  };
-
   // Filter recipes posted by this user
   const userPostedRecipes = recipes.filter(
     (r) => r.author === user.displayName || (user.username && r.authorUsername === user.username)
@@ -239,25 +230,6 @@ export const AccountSidebar: React.FC<AccountSidebarProps> = ({
                       <span className="text-[9px] font-bold mt-0.5 text-amber-100">Ganti Foto</span>
                     </div>
                   </div>
-
-                  {/* Camera icon badge on bottom right */}
-                  <div 
-                    onClick={() => avatarInputRef.current?.click()}
-                    className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-amber-400 hover:bg-amber-300 text-[#38070e] flex items-center justify-center border-2 border-[#fffdfa] shadow-xs cursor-pointer hover:scale-110 transition-transform" 
-                    title="Klik untuk ganti foto profil"
-                  >
-                    <Camera className="w-3.5 h-3.5 text-[#38070e]" />
-                  </div>
-
-                  {user.avatarUrl && (
-                    <button
-                      type="button"
-                      onClick={handleRemoveAvatar}
-                      className="text-[9px] text-rose-300 hover:text-white underline mt-1 block text-center w-full"
-                    >
-                      Hapus Foto
-                    </button>
-                  )}
                 </div>
 
                 {/* Name, Handle & Status */}
