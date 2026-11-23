@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   X, 
   User, 
@@ -20,7 +20,8 @@ import {
   Trash2,
   Clock,
   MapPin,
-  ExternalLink
+  ExternalLink,
+  Camera
 } from 'lucide-react';
 import { UserRecipe } from './MainDashboard';
 import { ALL_195_COUNTRIES } from '../data/countries195';
@@ -64,6 +65,47 @@ export const AccountSidebar: React.FC<AccountSidebarProps> = ({
   const [bioInput, setBioInput] = useState(user.bio || 'Pencinta seni memasak dan penjelajah ragam kuliner khas 195 negara dunia.');
   const [isEditingName, setIsEditingName] = useState(false);
   const [displayNameInput, setDisplayNameInput] = useState(user.displayName || 'Koki Warisan Sendok');
+
+  const avatarInputRef = useRef<HTMLInputElement>(null);
+
+  const handleAvatarFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      alert('Silakan pilih file gambar (JPG, PNG, WebP).');
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      alert('Ukuran foto terlalu besar (maksimal 5MB).');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const base64Url = event.target?.result as string;
+      if (base64Url) {
+        const updated: UserAccountData = {
+          ...user,
+          avatarUrl: base64Url,
+        };
+        localStorage.setItem('dapur_user', JSON.stringify(updated));
+        onUpdateUser?.(updated);
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const handleRemoveAvatar = () => {
+    const updated: UserAccountData = {
+      ...user,
+      avatarUrl: undefined,
+    };
+    localStorage.setItem('dapur_user', JSON.stringify(updated));
+    onUpdateUser?.(updated);
+  };
 
   // Filter recipes posted by this user
   const userPostedRecipes = recipes.filter(
@@ -167,22 +209,55 @@ export const AccountSidebar: React.FC<AccountSidebarProps> = ({
               </div>
 
               <div className="flex items-start gap-4 relative z-10">
-                {/* Large Avatar */}
+                {/* Large Clickable Avatar for Changing Profile Picture (PP) */}
                 <div className="relative shrink-0">
-                  <div className="w-16 h-16 sm:w-18 sm:h-18 rounded-2xl bg-gradient-to-br from-amber-200 to-amber-500 text-[#38070e] flex items-center justify-center font-serif font-black text-2xl shadow-md border-2 border-white/40">
+                  <input
+                    type="file"
+                    ref={avatarInputRef}
+                    onChange={handleAvatarFileChange}
+                    accept="image/*"
+                    className="hidden"
+                  />
+                  <div
+                    onClick={() => avatarInputRef.current?.click()}
+                    className="group relative w-16 h-16 sm:w-18 sm:h-18 rounded-2xl bg-gradient-to-br from-amber-200 to-amber-500 text-[#38070e] flex items-center justify-center font-serif font-black text-2xl shadow-md border-2 border-white/40 overflow-hidden cursor-pointer hover:border-amber-300 transition-all"
+                    title="Klik untuk ganti foto profil (PP)"
+                  >
                     {user.avatarUrl ? (
                       <img 
                         src={user.avatarUrl} 
                         alt={user.displayName} 
-                        className="w-full h-full object-cover rounded-2xl" 
+                        className="w-full h-full object-cover rounded-2xl group-hover:scale-105 transition-transform" 
                       />
                     ) : (
                       (user.displayName || user.username || 'K')[0].toUpperCase()
                     )}
+
+                    {/* Camera overlay on hover / touch */}
+                    <div className="absolute inset-0 bg-black/60 backdrop-blur-2xs opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center text-white transition-opacity">
+                      <Camera className="w-5 h-5 text-amber-200" />
+                      <span className="text-[9px] font-bold mt-0.5 text-amber-100">Ganti Foto</span>
+                    </div>
                   </div>
-                  <div className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-emerald-500 text-white flex items-center justify-center border-2 border-[#fffdfa] shadow-xs" title="Akun Terverifikasi">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
+
+                  {/* Camera icon badge on bottom right */}
+                  <div 
+                    onClick={() => avatarInputRef.current?.click()}
+                    className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-amber-400 hover:bg-amber-300 text-[#38070e] flex items-center justify-center border-2 border-[#fffdfa] shadow-xs cursor-pointer hover:scale-110 transition-transform" 
+                    title="Klik untuk ganti foto profil"
+                  >
+                    <Camera className="w-3.5 h-3.5 text-[#38070e]" />
                   </div>
+
+                  {user.avatarUrl && (
+                    <button
+                      type="button"
+                      onClick={handleRemoveAvatar}
+                      className="text-[9px] text-rose-300 hover:text-white underline mt-1 block text-center w-full"
+                    >
+                      Hapus Foto
+                    </button>
+                  )}
                 </div>
 
                 {/* Name, Handle & Status */}
@@ -392,46 +467,6 @@ export const AccountSidebar: React.FC<AccountSidebarProps> = ({
                         {user.bio || 'Pencinta seni memasak dan penjelajah ragam kuliner khas 195 negara dunia.'}
                       </p>
                     )}
-                  </div>
-                </div>
-
-                {/* Account Security & System Info */}
-                <div className="bg-white rounded-2xl p-4 border border-[#7a1523]/15 shadow-2xs space-y-3">
-                  <h4 className="text-xs font-bold text-[#38070e] uppercase tracking-wider flex items-center gap-1.5 border-b border-stone-100 pb-2">
-                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>Keamanan & Status Akun</span>
-                  </h4>
-
-                  <div className="grid grid-cols-2 gap-2 text-xs">
-                    <div className="bg-stone-50 p-2.5 rounded-xl border border-stone-200/70">
-                      <p className="text-[10px] text-stone-500 font-medium">Metode Autentikasi</p>
-                      <p className="text-xs font-bold text-stone-800 mt-0.5">Google / OTP Email</p>
-                    </div>
-
-                    <div className="bg-stone-50 p-2.5 rounded-xl border border-stone-200/70">
-                      <p className="text-[10px] text-stone-500 font-medium">Status Sesi</p>
-                      <p className="text-xs font-bold text-emerald-700 mt-0.5 flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                        Terotentikasi JWT
-                      </p>
-                    </div>
-
-                    <div className="bg-stone-50 p-2.5 rounded-xl border border-stone-200/70">
-                      <p className="text-[10px] text-stone-500 font-medium">Tingkat Hak Akses</p>
-                      <p className="text-xs font-bold text-[#7a1523] mt-0.5">Koki Kreator (Full)</p>
-                    </div>
-
-                    <div className="bg-stone-50 p-2.5 rounded-xl border border-stone-200/70">
-                      <p className="text-[10px] text-stone-500 font-medium">Hak Khusus</p>
-                      <p className="text-xs font-bold text-stone-800 mt-0.5">Post & Edit Resep</p>
-                    </div>
-                  </div>
-
-                  <div className="p-2.5 rounded-xl bg-amber-50/80 border border-amber-200 text-[11px] text-amber-900 flex items-start gap-2">
-                    <Sparkles className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-                    <span>
-                      Akun Anda memiliki akses penuh ke katalog kuliner & roti 195 negara dunia. Anda dapat mengunggah video tutorial, foto bahan-bahan, dan berdiskusi pada kolom komentar.
-                    </span>
                   </div>
                 </div>
               </div>
