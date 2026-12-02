@@ -148,6 +148,9 @@ model Recipe {
   difficulty      DifficultyLevel @default(EASY)
   servings        Int?            // e.g., 2-3 porsi
   category        RecipeCategory  @default(MAIN_COURSE)
+  bookType        String?         @default("kuliner") // "kuliner" | "roti-kue"
+  country         String?         @default("indonesia") // e.g. "indonesia", "jepang", dll.
+  region          String?         // Asal daerah / kota: "Padang", "Betawi", "Tokyo", dll.
   status          RecipeStatus    @default(PUBLISHED)
 
   // Engagement Counters (denormalized for fast TikTok feed query)
@@ -337,3 +340,4 @@ model RecipeTag {
   @@index([tagId])
   @@map("recipe_tags")
 }
+

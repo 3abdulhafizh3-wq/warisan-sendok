@@ -14,20 +14,24 @@ export class CommentsService {
    * Tambah komentar pada video resep (Wajib Login)
    */
   async create(recipeId: string, userId: string, dto: CreateCommentDto) {
-    const recipe = await this.prisma.recipe.findUnique({
-      where: { id: recipeId },
+    const recipe = await this.prisma.recipe.findFirst({
+      where: {
+        OR: [{ id: recipeId }, { slug: recipeId }],
+      },
     });
 
     if (!recipe) {
       throw new NotFoundException('Resep tidak ditemukan');
     }
 
+    const targetRecipeId = recipe.id;
+
     // Jika membalas komentar, pastikan parent comment ada
     if (dto.parentId) {
       const parent = await this.prisma.comment.findUnique({
         where: { id: dto.parentId },
       });
-      if (!parent || parent.recipeId !== recipeId) {
+      if (!parent || parent.recipeId !== targetRecipeId) {
         throw new NotFoundException('Komentar yang dibalas tidak ditemukan');
       }
     }
@@ -35,7 +39,7 @@ export class CommentsService {
     const [comment] = await this.prisma.$transaction([
       this.prisma.comment.create({
         data: {
-          recipeId,
+          recipeId: targetRecipeId,
           userId,
           content: dto.content,
           videoTimestamp: dto.videoTimestamp,
@@ -53,7 +57,7 @@ export class CommentsService {
         },
       }),
       this.prisma.recipe.update({
-        where: { id: recipeId },
+        where: { id: targetRecipeId },
         data: { commentCount: { increment: 1 } },
       }),
     ]);
@@ -69,9 +73,17 @@ export class CommentsService {
    * Ambil daftar komentar untuk video tertentu
    */
   async findByRecipe(recipeId: string, currentUserId?: string) {
+    const recipe = await this.prisma.recipe.findFirst({
+      where: {
+        OR: [{ id: recipeId }, { slug: recipeId }],
+      },
+    });
+
+    const targetRecipeId = recipe ? recipe.id : recipeId;
+
     const comments = await this.prisma.comment.findMany({
       where: {
-        recipeId,
+        recipeId: targetRecipeId,
         parentId: null, // Hanya ambil top-level comments dahulu
       },
       orderBy: { createdAt: 'desc' },
@@ -207,3 +219,4 @@ export class CommentsService {
     };
   }
 }
+

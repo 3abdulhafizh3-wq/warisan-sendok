@@ -37,3 +37,4 @@ import { AllExceptionsFilter } from './common/filters/http-exception.filter';
   ],
 })
 export class AppModule {}
+

@@ -25,3 +25,4 @@ export class RegisterRequestOtpDto {
   @Length(6, 100, { message: 'Password minimal 6 karakter' })
   password?: string;
 }
+

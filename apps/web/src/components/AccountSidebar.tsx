@@ -91,6 +91,37 @@ export const AccountSidebar: React.FC<AccountSidebarProps> = ({
           avatarUrl: base64Url,
         };
         localStorage.setItem('dapur_user', JSON.stringify(updated));
+
+        // Save persistent profile by email and username so it is NEVER lost on logout
+        const userKeys = [user.email, user.username].filter(Boolean) as string[];
+        userKeys.forEach((k) => {
+          try {
+            const key = k.toLowerCase();
+            const existing = JSON.parse(localStorage.getItem(`dapur_profile_custom_${key}`) || '{}');
+            localStorage.setItem(
+              `dapur_profile_custom_${key}`,
+              JSON.stringify({ ...existing, avatarUrl: base64Url })
+            );
+          } catch (e) {
+            console.warn(e);
+          }
+        });
+
+        // Sync to backend database
+        try {
+          const token = localStorage.getItem('dapur_token');
+          if (token) {
+            fetch('/api/users/me', {
+              method: 'PATCH',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`,
+              },
+              body: JSON.stringify({ avatarUrl: base64Url }),
+            }).catch(() => {});
+          }
+        } catch (e) {}
+
         onUpdateUser?.(updated);
       }
     };
@@ -135,6 +166,42 @@ export const AccountSidebar: React.FC<AccountSidebarProps> = ({
       bio: bioInput.trim() || user.bio,
     };
     localStorage.setItem('dapur_user', JSON.stringify(updated));
+
+    const userKeys = [user.email, user.username].filter(Boolean) as string[];
+    userKeys.forEach((k) => {
+      try {
+        const key = k.toLowerCase();
+        const existing = JSON.parse(localStorage.getItem(`dapur_profile_custom_${key}`) || '{}');
+        localStorage.setItem(
+          `dapur_profile_custom_${key}`,
+          JSON.stringify({
+            ...existing,
+            displayName: updated.displayName,
+            bio: updated.bio,
+          })
+        );
+      } catch (e) {
+        console.warn(e);
+      }
+    });
+
+    try {
+      const token = localStorage.getItem('dapur_token');
+      if (token) {
+        fetch('/api/users/me', {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            displayName: updated.displayName,
+            bio: updated.bio,
+          }),
+        }).catch(() => {});
+      }
+    } catch (e) {}
+
     onUpdateUser?.(updated);
     setIsEditingBio(false);
     setIsEditingName(false);

@@ -163,6 +163,21 @@ export class CreateRecipeDto {
   @IsEnum(RecipeCategory)
   category?: RecipeCategory;
 
+  @ApiProperty({ example: 'kuliner', description: 'Jenis buku: kuliner atau roti-kue', required: false })
+  @IsOptional()
+  @IsString()
+  bookType?: string;
+
+  @ApiProperty({ example: 'indonesia', description: 'ID negara asal resep', required: false })
+  @IsOptional()
+  @IsString()
+  country?: string;
+
+  @ApiProperty({ example: 'Padang', description: 'Asal daerah / kota masakan', required: false })
+  @IsOptional()
+  @IsString()
+  region?: string;
+
   @ApiProperty({
     example: ['resepviral', 'nasigoreng', 'masakmudah'],
     required: false,
@@ -204,3 +219,4 @@ export class CreateRecipeDto {
   @Type(() => RecipeStepDto)
   steps?: RecipeStepDto[];
 }
+

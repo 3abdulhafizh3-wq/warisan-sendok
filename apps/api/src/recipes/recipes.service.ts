@@ -41,6 +41,9 @@ export class RecipesService {
         difficulty: dto.difficulty,
         servings: dto.servings,
         category: dto.category,
+        bookType: dto.bookType || 'kuliner',
+        country: dto.country || 'indonesia',
+        region: dto.region || null,
         authorId,
         status: RecipeStatus.PUBLISHED,
 
@@ -156,6 +159,18 @@ export class RecipesService {
           tag: { name: query.tag.toLowerCase().replace(/^#/, '') },
         },
       };
+    }
+
+    if (query.bookType) {
+      where.bookType = query.bookType;
+    }
+
+    if (query.country) {
+      where.country = query.country.toLowerCase();
+    }
+
+    if (query.region) {
+      where.region = { contains: query.region, mode: 'insensitive' };
     }
 
     if (query.search) {
@@ -320,18 +335,22 @@ export class RecipesService {
    * Like / Unlike Post Resep (TikTok Heart)
    */
   async toggleLike(recipeId: string, userId: string) {
-    const recipe = await this.prisma.recipe.findUnique({
-      where: { id: recipeId },
+    const recipe = await this.prisma.recipe.findFirst({
+      where: {
+        OR: [{ id: recipeId }, { slug: recipeId }],
+      },
     });
 
     if (!recipe) {
       throw new NotFoundException('Resep tidak ditemukan');
     }
 
+    const targetRecipeId = recipe.id;
+
     const existingLike = await this.prisma.postLike.findUnique({
       where: {
         recipeId_userId: {
-          recipeId,
+          recipeId: targetRecipeId,
           userId,
         },
       },
@@ -344,7 +363,7 @@ export class RecipesService {
           where: { id: existingLike.id },
         }),
         this.prisma.recipe.update({
-          where: { id: recipeId },
+          where: { id: targetRecipeId },
           data: { likeCount: { decrement: 1 } },
         }),
       ]);
@@ -358,10 +377,10 @@ export class RecipesService {
       // Like
       await this.prisma.$transaction([
         this.prisma.postLike.create({
-          data: { recipeId, userId },
+          data: { recipeId: targetRecipeId, userId },
         }),
         this.prisma.recipe.update({
-          where: { id: recipeId },
+          where: { id: targetRecipeId },
           data: { likeCount: { increment: 1 } },
         }),
       ]);
@@ -457,3 +476,4 @@ export class RecipesService {
     };
   }
 }
+

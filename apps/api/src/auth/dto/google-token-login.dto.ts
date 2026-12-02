@@ -10,3 +10,4 @@ export class GoogleTokenLoginDto {
   @IsNotEmpty({ message: 'Google ID Token / Access Token tidak boleh kosong' })
   idToken: string;
 }
+

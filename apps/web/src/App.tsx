@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
 import { BookContainer } from './components/BookContainer';
 import { MainDashboard } from './components/MainDashboard';
+import { UserAccountData } from './components/AccountSidebar';
 
 export function App() {
-  const [user, setUser] = useState<{ displayName?: string; username?: string; email?: string } | null>(null);
+  const [user, setUser] = useState<UserAccountData | null>(null);
 
   useEffect(() => {
     const savedUser = localStorage.getItem('dapur_user');
@@ -16,9 +17,32 @@ export function App() {
     }
   }, []);
 
-  const handleLoginSuccess = (userObj: { displayName?: string; username?: string; email?: string }) => {
-    setUser(userObj);
-    localStorage.setItem('dapur_user', JSON.stringify(userObj));
+  const handleLoginSuccess = (userObj: UserAccountData) => {
+    let finalUser: UserAccountData = { ...userObj };
+    const userKeys = [userObj.email, userObj.username].filter(Boolean) as string[];
+    for (const k of userKeys) {
+      try {
+        const savedCustom = localStorage.getItem(`dapur_profile_custom_${k.toLowerCase()}`);
+        if (savedCustom) {
+          const parsed = JSON.parse(savedCustom);
+          if (parsed.avatarUrl) {
+            finalUser.avatarUrl = parsed.avatarUrl;
+          }
+          if (parsed.displayName && !finalUser.displayName) {
+            finalUser.displayName = parsed.displayName;
+          }
+          if (parsed.bio && !finalUser.bio) {
+            finalUser.bio = parsed.bio;
+          }
+          break;
+        }
+      } catch (e) {
+        console.warn(e);
+      }
+    }
+
+    setUser(finalUser);
+    localStorage.setItem('dapur_user', JSON.stringify(finalUser));
   };
 
   const handleLogout = () => {
@@ -35,6 +59,17 @@ export function App() {
         onUpdateUser={(updated) => {
           setUser(updated);
           localStorage.setItem('dapur_user', JSON.stringify(updated));
+          const userKeys = [updated.email, updated.username].filter(Boolean) as string[];
+          userKeys.forEach((k) => {
+            try {
+              const key = k.toLowerCase();
+              const existing = JSON.parse(localStorage.getItem(`dapur_profile_custom_${key}`) || '{}');
+              localStorage.setItem(
+                `dapur_profile_custom_${key}`,
+                JSON.stringify({ ...existing, ...updated })
+              );
+            } catch (e) {}
+          });
         }}
         onLogout={handleLogout} 
       />

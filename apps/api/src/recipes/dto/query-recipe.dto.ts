@@ -43,4 +43,20 @@ export class QueryRecipeDto {
   @IsOptional()
   @IsString()
   tag?: string;
+
+  @ApiProperty({ required: false, description: 'Filter jenis buku: kuliner atau roti-kue' })
+  @IsOptional()
+  @IsString()
+  bookType?: string;
+
+  @ApiProperty({ required: false, description: 'Filter negara asal resep' })
+  @IsOptional()
+  @IsString()
+  country?: string;
+
+  @ApiProperty({ required: false, description: 'Filter daerah asal resep' })
+  @IsOptional()
+  @IsString()
+  region?: string;
 }
+

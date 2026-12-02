@@ -1,0 +1,71 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    background-color: #f7f4ec;
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+    color: #2b1d1d;
+  }
+}
+
+/* 3D Perspective and Page Flip */
+.perspective-2000 {
+  perspective: 2000px;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
+}
+
+.backface-hidden {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.rotate-y-180 {
+  transform: rotateY(180deg);
+}
+
+.origin-left-spine {
+  transform-origin: left center;
+}
+
+.origin-right-spine {
+  transform-origin: right center;
+}
+
+/* Luxurious Maroon Book Shadows */
+.maroon-book-shadow {
+  box-shadow: 
+    0 30px 65px -15px rgba(50, 11, 11, 0.45),
+    0 15px 35px -10px rgba(74, 17, 17, 0.35),
+    0 0 0 2px rgba(120, 29, 29, 0.4);
+}
+
+.maroon-spine-shadow-left {
+  box-shadow: inset -22px 0 28px -10px rgba(74, 17, 17, 0.18);
+}
+
+.maroon-spine-shadow-right {
+  box-shadow: inset 22px 0 28px -10px rgba(74, 17, 17, 0.18);
+}
+
+/* Custom scrollbar for inside pages */
+.custom-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+.custom-scroll::-webkit-scrollbar-track {
+  background: rgba(120, 29, 29, 0.05);
+}
+.custom-scroll::-webkit-scrollbar-thumb {
+  background: rgba(120, 29, 29, 0.3);
+  border-radius: 9999px;
+}
+.custom-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(120, 29, 29, 0.6);
+}

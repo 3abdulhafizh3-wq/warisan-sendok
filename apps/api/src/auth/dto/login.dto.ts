@@ -12,3 +12,4 @@ export class LoginDto {
   @IsNotEmpty({ message: 'Password tidak boleh kosong' })
   password: string;
 }
+

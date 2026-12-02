@@ -58,3 +58,4 @@ export class UsersController {
     return this.usersService.toggleFollow(targetUserId, currentUserId);
   }
 }
+

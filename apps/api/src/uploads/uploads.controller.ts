@@ -106,3 +106,4 @@ export class UploadsController {
     return this.uploadsService.formatFileUrl(file, 'image');
   }
 }
+

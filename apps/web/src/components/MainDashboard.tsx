@@ -24,7 +24,9 @@ import {
   Filter,
   UploadCloud,
   Camera,
-  ImagePlus
+  ImagePlus,
+  MessageCircle,
+  Send
 } from 'lucide-react';
 import { ALL_195_COUNTRIES, Country195Item } from '../data/countries195';
 import { AccountSidebar, UserAccountData } from './AccountSidebar';
@@ -48,6 +50,7 @@ export interface UserRecipe {
   difficulty: 'Mudah' | 'Sedang' | 'Mahir';
   servings: string;
   likes: number;
+  commentCount?: number;
   imageUrl: string;
   videoUrl?: string;
   author: string;
@@ -57,6 +60,46 @@ export interface UserRecipe {
   instructions: string[];
   chefTip?: string;
   createdAt: string;
+}
+
+export interface RecipeComment {
+  id: string;
+  recipeId: string;
+  userId: string;
+  content: string;
+  createdAt: string;
+  user: {
+    id?: string;
+    username: string;
+    displayName: string;
+    avatarUrl?: string | null;
+  };
+  likeCount?: number;
+  isLiked?: boolean;
+}
+
+export function formatCommentTime(dateStr: string): string {
+  try {
+    const d = new Date(dateStr);
+    const now = new Date();
+    const diffSec = Math.floor((now.getTime() - d.getTime()) / 1000);
+
+    if (diffSec < 60) return 'Baru saja';
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) return `${diffMin} mnt lalu`;
+    const diffHour = Math.floor(diffMin / 60);
+    if (diffHour < 24) return `${diffHour} jam lalu`;
+    const diffDay = Math.floor(diffHour / 24);
+    if (diffDay < 7) return `${diffDay} hari lalu`;
+
+    return d.toLocaleDateString('id-ID', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
+  } catch {
+    return 'Baru saja';
+  }
 }
 
 export const MainDashboard: React.FC<MainDashboardProps> = ({ user, onUpdateUser, onLogout }) => {
@@ -73,15 +116,256 @@ export const MainDashboard: React.FC<MainDashboardProps> = ({ user, onUpdateUser
   const [isPostModalOpen, setIsPostModalOpen] = useState(false);
   const [selectedRecipeDetail, setSelectedRecipeDetail] = useState<UserRecipe | null>(null);
 
-  // Recipes State (Starts EMPTY as requested, populated from localStorage or user posts)
-  const [recipes, setRecipes] = useState<UserRecipe[]>(() => {
+  // Likes & Favorites State (Unique per logged in user account)
+  const userLikeKey = `warisan_sendok_liked_recipes_${(user.email || user.username || 'user').toLowerCase()}`;
+  const [likedRecipeIds, setLikedRecipeIds] = useState<string[]>(() => {
     try {
-      const saved = localStorage.getItem('warisan_sendok_recipes');
+      const saved = localStorage.getItem(userLikeKey);
       return saved ? JSON.parse(saved) : [];
     } catch {
       return [];
     }
   });
+
+  // Reload liked recipes whenever user identity changes
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(userLikeKey);
+      setLikedRecipeIds(saved ? JSON.parse(saved) : []);
+    } catch {
+      setLikedRecipeIds([]);
+    }
+  }, [user.email, user.username]);
+
+  // Comments State (Keyed by recipeId, starts 100% empty with NO dummy data)
+  const [commentsMap, setCommentsMap] = useState<Record<string, RecipeComment[]>>(() => {
+    try {
+      const saved = localStorage.getItem('warisan_sendok_all_comments');
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  // Modal active tab: 'recipe' | 'comments'
+  const [activeDetailTab, setActiveDetailTab] = useState<'recipe' | 'comments'>('recipe');
+  const [commentInputText, setCommentInputText] = useState('');
+
+  // Helper to get comments for a recipe (empty array if no user has commented yet)
+  const getRecipeComments = (recipeId: string): RecipeComment[] => {
+    return commentsMap[recipeId] || [];
+  };
+
+  // Toggle Like Recipe (Card & Modal) - strictly 1 user can only like 1x max per recipe
+  const handleToggleLikeRecipe = async (recipeId: string) => {
+    const isCurrentlyLiked = likedRecipeIds.includes(recipeId);
+    const newLikedIds = isCurrentlyLiked
+      ? likedRecipeIds.filter((id) => id !== recipeId)
+      : [...likedRecipeIds, recipeId];
+
+    setLikedRecipeIds(newLikedIds);
+    try {
+      localStorage.setItem(userLikeKey, JSON.stringify(newLikedIds));
+    } catch (e) {
+      console.warn(e);
+    }
+
+    // Update recipes list state (increments or decrements by 1)
+    setRecipes((prev) =>
+      prev.map((r) => {
+        if (r.id === recipeId) {
+          const newLikes = isCurrentlyLiked ? Math.max(0, r.likes - 1) : r.likes + 1;
+          return { ...r, likes: newLikes };
+        }
+        return r;
+      })
+    );
+
+    // Update selected detail modal state if open
+    if (selectedRecipeDetail?.id === recipeId) {
+      setSelectedRecipeDetail((prev) =>
+        prev
+          ? {
+              ...prev,
+              likes: isCurrentlyLiked ? Math.max(0, prev.likes - 1) : prev.likes + 1,
+            }
+          : null
+      );
+    }
+
+    // Sync to backend API in background
+    try {
+      const token = localStorage.getItem('dapur_token');
+      await fetch(`/api/recipes/${recipeId}/like`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
+    } catch (err) {
+      // Offline fallback
+    }
+  };
+
+  // Add Comment to Recipe
+  const handleAddComment = async (recipeId: string) => {
+    if (!commentInputText.trim()) return;
+
+    const currentComments = getRecipeComments(recipeId);
+    const newComment: RecipeComment = {
+      id: `comment-${Date.now()}`,
+      recipeId,
+      userId: user.id || 'user-current',
+      content: commentInputText.trim(),
+      createdAt: new Date().toISOString(),
+      user: {
+        id: user.id,
+        username: user.username || 'koki_anda',
+        displayName: user.displayName || user.username || 'Koki Anda',
+        avatarUrl: user.avatarUrl || null,
+      },
+      likeCount: 0,
+      isLiked: false,
+    };
+
+    const updatedComments = [newComment, ...currentComments];
+    const newMap = { ...commentsMap, [recipeId]: updatedComments };
+    setCommentsMap(newMap);
+    try {
+      localStorage.setItem('warisan_sendok_all_comments', JSON.stringify(newMap));
+    } catch (e) {
+      console.warn(e);
+    }
+
+    setCommentInputText('');
+
+    // Sync to backend API in background
+    try {
+      const token = localStorage.getItem('dapur_token');
+      await fetch(`/api/recipes/${recipeId}/comments`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ content: newComment.content }),
+      });
+    } catch (err) {
+      // Offline fallback
+    }
+  };
+
+  // Delete Comment (Own Comment)
+  const handleDeleteComment = async (recipeId: string, commentId: string) => {
+    const currentComments = getRecipeComments(recipeId);
+    const updated = currentComments.filter((c) => c.id !== commentId);
+    const newMap = { ...commentsMap, [recipeId]: updated };
+    setCommentsMap(newMap);
+    try {
+      localStorage.setItem('warisan_sendok_all_comments', JSON.stringify(newMap));
+    } catch (e) {
+      console.warn(e);
+    }
+
+    try {
+      const token = localStorage.getItem('dapur_token');
+      await fetch(`/api/comments/${commentId}`, {
+        method: 'DELETE',
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
+    } catch (err) {}
+  };
+
+  // Toggle Like on a Comment
+  const handleToggleLikeComment = async (recipeId: string, commentId: string) => {
+    const currentComments = getRecipeComments(recipeId);
+    const updated = currentComments.map((c) => {
+      if (c.id === commentId) {
+        const isLiked = !c.isLiked;
+        const count = isLiked ? (c.likeCount || 0) + 1 : Math.max(0, (c.likeCount || 0) - 1);
+        return { ...c, isLiked, likeCount: count };
+      }
+      return c;
+    });
+
+    const newMap = { ...commentsMap, [recipeId]: updated };
+    setCommentsMap(newMap);
+    try {
+      localStorage.setItem('warisan_sendok_all_comments', JSON.stringify(newMap));
+    } catch (e) {
+      console.warn(e);
+    }
+
+    try {
+      const token = localStorage.getItem('dapur_token');
+      await fetch(`/api/comments/${commentId}/like`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
+    } catch (err) {}
+  };
+
+  // Recipes State (Starts EMPTY as requested, populated from localStorage or user posts)
+  const [recipes, setRecipes] = useState<UserRecipe[]>(() => {
+    try {
+      const saved = localStorage.getItem('warisan_sendok_recipes');
+      if (!saved) return [];
+      const parsed: UserRecipe[] = JSON.parse(saved);
+      const userKey = `warisan_sendok_liked_recipes_${(user.email || user.username || 'user').toLowerCase()}`;
+      const savedLikes: string[] = JSON.parse(
+        localStorage.getItem(userKey) || localStorage.getItem('warisan_sendok_liked_recipes') || '[]'
+      );
+
+      // Clean up legacy hardcoded 1-like on existing recipes that user never liked
+      const cleaned = parsed.map((r) => {
+        const isLiked = savedLikes.includes(r.id);
+        if (!isLiked && r.likes === 1) {
+          return { ...r, likes: 0 };
+        }
+        return r;
+      });
+
+      localStorage.setItem('warisan_sendok_recipes', JSON.stringify(cleaned));
+      return cleaned;
+    } catch {
+      return [];
+    }
+  });
+
+  // Ensure any recipe with legacy likes: 1 that user hasn't liked is automatically sanitized to 0
+  useEffect(() => {
+    setRecipes((prev) => {
+      let changed = false;
+      const updated = prev.map((r) => {
+        if (!likedRecipeIds.includes(r.id) && r.likes === 1) {
+          changed = true;
+          return { ...r, likes: 0 };
+        }
+        return r;
+      });
+      if (changed) {
+        try {
+          localStorage.setItem('warisan_sendok_recipes', JSON.stringify(updated));
+        } catch (e) {}
+        return updated;
+      }
+      return prev;
+    });
+
+    if (
+      selectedRecipeDetail &&
+      !likedRecipeIds.includes(selectedRecipeDetail.id) &&
+      selectedRecipeDetail.likes === 1
+    ) {
+      setSelectedRecipeDetail((prev) => (prev ? { ...prev, likes: 0 } : null));
+    }
+  }, [likedRecipeIds]);
 
   const handleDeleteRecipe = (recipeId: string) => {
     setRecipes((prev) => prev.filter((r) => r.id !== recipeId));
@@ -154,9 +438,9 @@ export const MainDashboard: React.FC<MainDashboardProps> = ({ user, onUpdateUser
     countryId: 'id', // Default Indonesia
     region: 'Padang',
     category: 'Lauk Utama',
-    duration: '30 Menit',
+    duration: '30',
     difficulty: 'Mudah' as 'Mudah' | 'Sedang' | 'Mahir',
-    servings: '3-4 Porsi',
+    servings: '4',
     imageUrl: '',
     videoUrl: '',
     desc: '',
@@ -173,6 +457,8 @@ export const MainDashboard: React.FC<MainDashboardProps> = ({ user, onUpdateUser
       countryId: presetCountryId || selectedCountryId || 'id',
       region: selectedRegion !== 'Semua' ? selectedRegion : 'Daerah Khas',
       imageUrl: '',
+      duration: '30',
+      servings: '4',
     }));
     setIsPostModalOpen(true);
     setIsAccountSidebarOpen(false);
@@ -229,6 +515,9 @@ export const MainDashboard: React.FC<MainDashboardProps> = ({ user, onUpdateUser
 
     const targetCountry = ALL_195_COUNTRIES.find((c) => c.id === newRecipe.countryId);
 
+    const durNum = newRecipe.duration.replace(/\D/g, '') || '30';
+    const servNum = newRecipe.servings.replace(/\D/g, '') || '4';
+
     const createdItem: UserRecipe = {
       id: `recipe-${Date.now()}`,
       title: newRecipe.title.trim(),
@@ -236,10 +525,10 @@ export const MainDashboard: React.FC<MainDashboardProps> = ({ user, onUpdateUser
       countryId: newRecipe.countryId,
       region: newRecipe.region.trim() || 'Daerah Khas',
       category: newRecipe.category,
-      duration: newRecipe.duration,
+      duration: `${durNum} Menit`,
       difficulty: newRecipe.difficulty,
-      servings: newRecipe.servings,
-      likes: 1,
+      servings: `${servNum} Porsi`,
+      likes: 0,
       imageUrl: newRecipe.imageUrl,
       videoUrl: newRecipe.videoUrl,
       author: user.displayName || user.username || 'Koki Warisan Sendok',
@@ -867,7 +1156,7 @@ export const MainDashboard: React.FC<MainDashboardProps> = ({ user, onUpdateUser
                       <img
                         src={item.imageUrl}
                         alt={item.title}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                        className="relative z-10 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent" />
 
@@ -920,13 +1209,47 @@ export const MainDashboard: React.FC<MainDashboardProps> = ({ user, onUpdateUser
                       </div>
 
                       <div className="mt-3 pt-2.5 border-t border-[#7a1523]/10 flex items-center justify-between text-xs text-stone-500">
-                        <span className="flex items-center gap-1 text-red-500 font-semibold">
-                          <Heart className="w-3.5 h-3.5 fill-red-500" />
-                          {item.likes} Suka
-                        </span>
-                        <span className="text-[11px] text-[#7a1523] font-bold underline">
-                          Buka Resep & Bahan →
-                        </span>
+                        {/* Interactive Like Button */}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleToggleLikeRecipe(item.id);
+                          }}
+                          className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full transition-all cursor-pointer ${
+                            likedRecipeIds.includes(item.id)
+                              ? 'text-rose-600 bg-rose-50 hover:bg-rose-100 font-bold'
+                              : 'text-stone-500 hover:text-rose-600 hover:bg-rose-50/50 font-medium'
+                          }`}
+                          title={likedRecipeIds.includes(item.id) ? 'Batalkan suka' : 'Sukai resep ini'}
+                        >
+                          <Heart
+                            className={`w-3.5 h-3.5 transition-transform active:scale-125 ${
+                              likedRecipeIds.includes(item.id) ? 'fill-rose-600 text-rose-600' : 'text-stone-400'
+                            }`}
+                          />
+                          <span>{item.likes} Suka</span>
+                        </button>
+
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActiveDetailTab('comments');
+                              setSelectedRecipeDetail(item);
+                            }}
+                            className="flex items-center gap-1 text-[11px] text-stone-500 hover:text-[#7a1523] px-2 py-0.5 rounded-full hover:bg-stone-100 transition-colors cursor-pointer"
+                            title="Buka komentar resep ini"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5 text-stone-400" />
+                            <span>{getRecipeComments(item.id).length}</span>
+                          </button>
+
+                          <span className="text-[11px] text-[#7a1523] font-bold underline">
+                            Buka Resep →
+                          </span>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -942,7 +1265,7 @@ export const MainDashboard: React.FC<MainDashboardProps> = ({ user, onUpdateUser
       {/* ========================================================================= */}
       {isPostModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/75 backdrop-blur-xs animate-fadeIn overflow-y-auto">
-          <div className="relative w-full max-w-2xl bg-[#fffdfa] rounded-2xl shadow-2xl overflow-hidden border-2 border-[#7a1523]/30 my-8">
+          <div className="relative w-full max-w-3xl sm:max-w-4xl bg-[#fffdfa] rounded-2xl shadow-2xl overflow-hidden border-2 border-[#7a1523]/30 my-8">
             {/* Modal Header */}
             <div className="bg-gradient-to-r from-[#7a1523] to-[#500a12] text-white p-4 sm:p-5 flex items-center justify-between">
               <div>
@@ -1060,126 +1383,185 @@ export const MainDashboard: React.FC<MainDashboardProps> = ({ user, onUpdateUser
                 />
               </div>
 
-              {/* Durasi, Porsi, Kesulitan */}
-              <div className="grid grid-cols-3 gap-2 sm:gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-[#38070e] mb-1">Durasi</label>
-                  <input
-                    type="text"
-                    value={newRecipe.duration}
-                    onChange={(e) => setNewRecipe({ ...newRecipe, duration: e.target.value })}
-                    placeholder="30 Menit"
-                    className="w-full p-2 text-xs bg-white border border-stone-300 rounded-lg text-stone-800"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-[#38070e] mb-1">Porsi</label>
-                  <input
-                    type="text"
-                    value={newRecipe.servings}
-                    onChange={(e) => setNewRecipe({ ...newRecipe, servings: e.target.value })}
-                    placeholder="4 Porsi"
-                    className="w-full p-2 text-xs bg-white border border-stone-300 rounded-lg text-stone-800"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-[#38070e] mb-1">Tingkat Kesulitan</label>
-                  <select
-                    value={newRecipe.difficulty}
-                    onChange={(e) => setNewRecipe({ ...newRecipe, difficulty: e.target.value as any })}
-                    className="w-full p-2 text-xs bg-white border border-stone-300 rounded-lg text-stone-800"
-                  >
-                    <option value="Mudah">Mudah</option>
-                    <option value="Sedang">Sedang</option>
-                    <option value="Mahir">Mahir</option>
-                  </select>
-                </div>
-              </div>
+              {/* ========================================================================= */}
+              {/* LAYOUT 2-KOLOM: FOTO MASAKAN (KIRI/KUNING) & DETAIL RESEP (KANAN/BIRU)     */}
+              {/* ========================================================================= */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-stretch pt-2">
+                {/* --------------------------------------------------------------------- */}
+                {/* KOLOM KIRI (GARIS KUNING): LETAK FOTO MASAKAN DENGAN BINGKAI PAS 3:4  */}
+                {/* --------------------------------------------------------------------- */}
+                <div className="flex flex-col h-full">
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-xs font-bold text-[#38070e] flex items-center gap-1.5">
+                      <span>Foto Masakan (Bingkai Pas 3:4) *</span>
+                    </label>
+                    {newRecipe.imageUrl ? (
+                      <span className="text-[10px] text-emerald-600 font-bold flex items-center gap-1">
+                        <Check className="w-3 h-3" /> Ukuran Terpasang
+                      </span>
+                    ) : (
+                      <span className="text-[10px] text-stone-500 font-normal">Pilih dari file</span>
+                    )}
+                  </div>
 
-              {/* Upload Foto Makanan dari File */}
-              <div>
-                <label className="block text-xs font-bold text-[#38070e] mb-1.5 flex items-center justify-between">
-                  <span>Foto Masakan</span>
-                  {newRecipe.imageUrl ? (
-                    <span className="text-[10px] text-emerald-600 font-bold flex items-center gap-1">
-                      <Check className="w-3 h-3" /> Foto Terpilih
-                    </span>
+                  <input
+                    type="file"
+                    ref={recipeImageInputRef}
+                    onChange={handleRecipeImageUpload}
+                    accept="image/*"
+                    className="hidden"
+                  />
+
+                  {!newRecipe.imageUrl ? (
+                    <div
+                      onClick={() => recipeImageInputRef.current?.click()}
+                      onDragOver={(e) => { e.preventDefault(); setIsDraggingPhoto(true); }}
+                      onDragLeave={() => setIsDraggingPhoto(false)}
+                      onDrop={handlePhotoDrop}
+                      className={`relative w-full flex-1 min-h-[340px] aspect-[3/4] rounded-2xl border-2 border-dashed flex flex-col items-center justify-center p-5 text-center cursor-pointer transition-all ${
+                        isDraggingPhoto
+                          ? 'border-[#7a1523] bg-[#fcedef] scale-[0.99]'
+                          : 'border-[#7a1523]/30 bg-[#fffdfa] hover:border-[#7a1523] hover:bg-[#fcedef]/20'
+                      }`}
+                    >
+                      <div className="w-13 h-13 rounded-2xl bg-[#fcedef] text-[#7a1523] flex items-center justify-center mb-3 shadow-xs border border-[#7a1523]/20">
+                        <UploadCloud className="w-6 h-6" />
+                      </div>
+                      <p className="text-xs font-bold text-[#38070e]">
+                        Klik untuk memilih foto dari file Anda
+                      </p>
+                      <p className="text-[11px] text-stone-600 mt-1 max-w-[210px] leading-relaxed">
+                        Atau seret dan lepas gambar ke sini
+                      </p>
+                    </div>
                   ) : (
-                    <span className="text-[10px] text-stone-500 font-normal">Pilih dari file komputer / HP</span>
+                    <div className="relative w-full flex-1 min-h-[340px] aspect-[3/4] rounded-2xl overflow-hidden border border-[#7a1523]/20 shadow-md bg-stone-900 group flex flex-col justify-end">
+                      <img
+                        src={newRecipe.imageUrl}
+                        alt="Preview Masakan"
+                        className="relative w-full h-full object-cover"
+                      />
+
+                      {/* Bottom control bar (Ganti & Hapus) */}
+                      <div className="absolute bottom-2.5 right-2.5 z-20 flex items-center gap-1.5 bg-black/80 backdrop-blur-xs p-1.5 rounded-xl border border-white/20">
+                        <button
+                          type="button"
+                          onClick={() => recipeImageInputRef.current?.click()}
+                          className="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-[#38070e] text-[10px] font-bold transition-colors cursor-pointer flex items-center gap-1 shadow-xs"
+                        >
+                          <Camera className="w-3 h-3" />
+                          <span>Ganti</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setNewRecipe((prev) => ({ ...prev, imageUrl: '' }))}
+                          className="px-2 py-1 rounded-lg bg-rose-600/90 hover:bg-rose-600 text-white text-[10px] font-bold transition-colors cursor-pointer shadow-xs"
+                          title="Hapus foto"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
                   )}
-                </label>
+                </div>
 
-                <input
-                  type="file"
-                  ref={recipeImageInputRef}
-                  onChange={handleRecipeImageUpload}
-                  accept="image/*"
-                  className="hidden"
-                />
-
-                {!newRecipe.imageUrl ? (
-                  <div
-                    onClick={() => recipeImageInputRef.current?.click()}
-                    onDragOver={(e) => { e.preventDefault(); setIsDraggingPhoto(true); }}
-                    onDragLeave={() => setIsDraggingPhoto(false)}
-                    onDrop={handlePhotoDrop}
-                    className={`border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition-all ${
-                      isDraggingPhoto
-                        ? 'border-[#7a1523] bg-[#fcedef] scale-[0.99]'
-                        : 'border-stone-300 hover:border-[#7a1523]/60 bg-stone-50/80 hover:bg-[#fcedef]/30'
-                    }`}
-                  >
-                    <div className="w-11 h-11 mx-auto rounded-full bg-[#fcedef] text-[#7a1523] flex items-center justify-center mb-2 shadow-2xs">
-                      <UploadCloud className="w-5 h-5" />
+                {/* --------------------------------------------------------------------- */}
+                {/* KOLOM KANAN (GARIS BIRU): 1. DURASI, 2. PORSI, 3. KESULITAN,         */}
+                {/* 4. DESKRIPSI (PALING PANJANG KE BAWAH)                                */}
+                {/* --------------------------------------------------------------------- */}
+                <div className="flex flex-col h-full space-y-3">
+                  {/* 1. Durasi Memasak */}
+                  <div>
+                    <label className="block text-xs font-bold text-[#38070e] mb-1">
+                      1. Durasi Memasak *
+                    </label>
+                    <div className="relative flex items-center">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        required
+                        value={newRecipe.duration}
+                        onKeyDown={(e) => {
+                          if (
+                            !/[\d]/.test(e.key) &&
+                            !['Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'Tab', 'Enter'].includes(e.key) &&
+                            !(e.ctrlKey || e.metaKey)
+                          ) {
+                            e.preventDefault();
+                          }
+                        }}
+                        onChange={(e) => setNewRecipe({ ...newRecipe, duration: e.target.value.replace(/\D/g, '') })}
+                        placeholder="30"
+                        className="w-full p-2.5 pr-20 text-xs bg-white border border-[#7a1523]/25 rounded-xl text-stone-800 focus:ring-2 focus:ring-[#7a1523]/30"
+                      />
+                      <span className="absolute right-2 px-2.5 py-1 text-[11px] font-bold text-[#7a1523] bg-[#fcedef] rounded-lg border border-[#7a1523]/20 pointer-events-none select-none">
+                        Menit
+                      </span>
                     </div>
-                    <p className="text-xs font-bold text-[#38070e]">
-                      Klik untuk memilih foto dari file Anda
-                    </p>
-                    <p className="text-[11px] text-stone-500 mt-1">
-                      Atau seret dan lepas gambar ke sini (JPG, PNG, WebP)
-                    </p>
                   </div>
-                ) : (
-                  <div className="relative rounded-xl overflow-hidden border border-[#7a1523]/20 shadow-xs group bg-stone-100">
-                    <img
-                      src={newRecipe.imageUrl}
-                      alt="Preview Masakan"
-                      className="w-full h-44 object-cover"
+
+                  {/* 2. Jumlah Porsi */}
+                  <div>
+                    <label className="block text-xs font-bold text-[#38070e] mb-1">
+                      2. Jumlah Porsi Saji *
+                    </label>
+                    <div className="relative flex items-center">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        required
+                        value={newRecipe.servings}
+                        onKeyDown={(e) => {
+                          if (
+                            !/[\d]/.test(e.key) &&
+                            !['Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'Tab', 'Enter'].includes(e.key) &&
+                            !(e.ctrlKey || e.metaKey)
+                          ) {
+                            e.preventDefault();
+                          }
+                        }}
+                        onChange={(e) => setNewRecipe({ ...newRecipe, servings: e.target.value.replace(/\D/g, '') })}
+                        placeholder="4"
+                        className="w-full p-2.5 pr-20 text-xs bg-white border border-[#7a1523]/25 rounded-xl text-stone-800 focus:ring-2 focus:ring-[#7a1523]/30"
+                      />
+                      <span className="absolute right-2 px-2.5 py-1 text-[11px] font-bold text-[#7a1523] bg-[#fcedef] rounded-lg border border-[#7a1523]/20 pointer-events-none select-none">
+                        Porsi
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* 3. Tingkat Kesulitan */}
+                  <div>
+                    <label className="block text-xs font-bold text-[#38070e] mb-1">
+                      3. Tingkat Kesulitan *
+                    </label>
+                    <select
+                      value={newRecipe.difficulty}
+                      onChange={(e) => setNewRecipe({ ...newRecipe, difficulty: e.target.value as any })}
+                      className="w-full p-2.5 text-xs bg-white border border-[#7a1523]/25 rounded-xl text-stone-800 focus:ring-2 focus:ring-[#7a1523]/30"
+                    >
+                      <option value="Mudah">Mudah (Cocok untuk pemula)</option>
+                      <option value="Sedang">Sedang (Perlu teknik memasak dasar)</option>
+                      <option value="Mahir">Mahir (Resep tingkat lanjut / rumit)</option>
+                    </select>
+                  </div>
+
+                  {/* 4. Deskripsi / Cerita Masakan (Paling Panjang Ke Bawah) */}
+                  <div className="flex-1 flex flex-col min-h-[150px]">
+                    <label className="block text-xs font-bold text-[#38070e] mb-1">
+                      4. Deskripsi / Cerita Masakan (Lengkap) *
+                    </label>
+                    <textarea
+                      required
+                      value={newRecipe.desc}
+                      onChange={(e) => setNewRecipe({ ...newRecipe, desc: e.target.value })}
+                      placeholder="Ceritakan keistimewaan rasa masakan daerah ini, aroma bumbu rempah khasnya, atau latar belakang kelezatan resep ini secara mendalam..."
+                      className="w-full flex-1 min-h-[140px] p-3 text-xs bg-white border border-[#7a1523]/25 rounded-xl text-stone-800 focus:ring-2 focus:ring-[#7a1523]/30 resize-none leading-relaxed"
                     />
-                    <div className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => recipeImageInputRef.current?.click()}
-                        className="px-3 py-1.5 rounded-lg bg-white text-[#38070e] text-xs font-bold flex items-center gap-1.5 shadow-md hover:bg-amber-50 cursor-pointer"
-                      >
-                        <Camera className="w-3.5 h-3.5 text-[#7a1523]" />
-                        <span>Ganti Foto</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setNewRecipe((prev) => ({ ...prev, imageUrl: '' }))}
-                        className="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-bold flex items-center gap-1.5 shadow-md hover:bg-rose-700 cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>Hapus</span>
-                      </button>
-                    </div>
                   </div>
-                )}
-              </div>
-
-              {/* Deskripsi */}
-              <div>
-                <label className="block text-xs font-bold text-[#38070e] mb-1">
-                  Deskripsi / Cerita Masakan
-                </label>
-                <textarea
-                  rows={2}
-                  value={newRecipe.desc}
-                  onChange={(e) => setNewRecipe({ ...newRecipe, desc: e.target.value })}
-                  placeholder="Ceritakan keistimewaan rasa masakan daerah ini..."
-                  className="w-full p-2 text-xs bg-white border border-stone-300 rounded-lg text-stone-800"
-                />
+                </div>
               </div>
 
               {/* Daftar Bahan-Bahan Dinamis */}
@@ -1324,58 +1706,329 @@ export const MainDashboard: React.FC<MainDashboardProps> = ({ user, onUpdateUser
                 <p className="text-[11px] text-stone-300 mt-0.5">
                   Resep Oleh: <span className="font-semibold text-white">{selectedRecipeDetail.author}</span>
                 </p>
+
+                {/* Like & Comments Action Buttons on Cover */}
+                <div className="flex items-center gap-2 mt-3 pt-2.5 border-t border-white/20">
+                  <button
+                    type="button"
+                    onClick={() => handleToggleLikeRecipe(selectedRecipeDetail.id)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer shadow-sm ${
+                      likedRecipeIds.includes(selectedRecipeDetail.id)
+                        ? 'bg-rose-600 text-white hover:bg-rose-700'
+                        : 'bg-white/90 text-stone-900 hover:bg-white hover:text-rose-600'
+                    }`}
+                  >
+                    <Heart
+                      className={`w-3.5 h-3.5 transition-transform active:scale-125 ${
+                        likedRecipeIds.includes(selectedRecipeDetail.id)
+                          ? 'fill-white text-white'
+                          : 'fill-rose-500 text-rose-500'
+                      }`}
+                    />
+                    <span>{selectedRecipeDetail.likes} Suka</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveDetailTab('comments')}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer shadow-sm ${
+                      activeDetailTab === 'comments'
+                        ? 'bg-amber-400 text-[#38070e]'
+                        : 'bg-black/60 hover:bg-black/80 text-white backdrop-blur-xs'
+                    }`}
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>{getRecipeComments(selectedRecipeDetail.id).length} Komentar</span>
+                  </button>
+                </div>
               </div>
             </div>
 
-            {/* Right Column: Recipe Details */}
+            {/* Right Column: Recipe Details & Comments */}
             <div className="w-full md:w-7/12 p-5 sm:p-6 overflow-y-auto max-h-[50vh] md:max-h-[90vh] custom-scroll flex flex-col justify-between">
               <div>
-                <div className="border-b border-[#7a1523]/15 pb-3 mb-3">
-                  <h3 className="text-lg font-serif font-extrabold text-[#38070e]">
-                    {selectedRecipeDetail.title}
-                  </h3>
-                  <p className="text-xs text-stone-600 mt-1">
-                    {selectedRecipeDetail.desc}
-                  </p>
+                {/* Tab Navigation: Bahan & Langkah vs Komentar */}
+                <div className="flex items-center border-b border-[#7a1523]/15 pb-2.5 mb-3">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setActiveDetailTab('recipe')}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                        activeDetailTab === 'recipe'
+                          ? 'bg-[#7a1523] text-white shadow-2xs'
+                          : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
+                      }`}
+                    >
+                      <BookOpen className="w-3.5 h-3.5" />
+                      <span>Bahan & Langkah</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setActiveDetailTab('comments')}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                        activeDetailTab === 'comments'
+                          ? 'bg-[#7a1523] text-white shadow-2xs'
+                          : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
+                      }`}
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>Komentar Koki</span>
+                      <span
+                        className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
+                          activeDetailTab === 'comments'
+                            ? 'bg-white/20 text-white'
+                            : 'bg-[#7a1523]/10 text-[#7a1523]'
+                        }`}
+                      >
+                        {getRecipeComments(selectedRecipeDetail.id).length}
+                      </span>
+                    </button>
+                  </div>
                 </div>
 
-                {/* Bahan-Bahan */}
-                <div className="mb-4">
-                  <h5 className="text-xs font-bold uppercase tracking-wider text-[#38070e] font-serif mb-2">
-                    Bahan-Bahan:
-                  </h5>
-                  <ul className="space-y-1.5">
-                    {selectedRecipeDetail.ingredients.map((ing, i) => (
-                      <li key={i} className="flex items-start gap-2 text-xs text-stone-700">
-                        <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                        <span>{ing}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+                {activeDetailTab === 'recipe' ? (
+                  <div>
+                    <div className="border-b border-[#7a1523]/15 pb-3 mb-3">
+                      <h3 className="text-lg font-serif font-extrabold text-[#38070e]">
+                        {selectedRecipeDetail.title}
+                      </h3>
+                      <p className="text-xs text-stone-600 mt-1 leading-relaxed">
+                        {selectedRecipeDetail.desc}
+                      </p>
+                    </div>
 
-                {/* Langkah-Langkah */}
-                <div>
-                  <h5 className="text-xs font-bold uppercase tracking-wider text-[#38070e] font-serif mb-2">
-                    Langkah Memasak:
-                  </h5>
-                  <ol className="space-y-2">
-                    {selectedRecipeDetail.instructions.map((step, i) => (
-                      <li key={i} className="flex items-start gap-2 text-xs text-stone-700">
-                        <span className="w-4 h-4 rounded-full bg-[#7a1523] text-white flex items-center justify-center text-[10px] font-bold shrink-0">
-                          {i + 1}
+                    {/* Bahan-Bahan */}
+                    <div className="mb-4">
+                      <h5 className="text-xs font-bold uppercase tracking-wider text-[#38070e] font-serif mb-2">
+                        Bahan-Bahan:
+                      </h5>
+                      <ul className="space-y-1.5">
+                        {selectedRecipeDetail.ingredients.map((ing, i) => (
+                          <li key={i} className="flex items-start gap-2 text-xs text-stone-700">
+                            <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                            <span>{ing}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    {/* Langkah-Langkah */}
+                    <div className="mb-4">
+                      <h5 className="text-xs font-bold uppercase tracking-wider text-[#38070e] font-serif mb-2">
+                        Langkah Memasak:
+                      </h5>
+                      <ol className="space-y-2">
+                        {selectedRecipeDetail.instructions.map((step, i) => (
+                          <li key={i} className="flex items-start gap-2 text-xs text-stone-700">
+                            <span className="w-4 h-4 rounded-full bg-[#7a1523] text-white flex items-center justify-center text-[10px] font-bold shrink-0">
+                              {i + 1}
+                            </span>
+                            <span>{step}</span>
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+
+                    {/* Quick comment invitation bar */}
+                    <div
+                      onClick={() => setActiveDetailTab('comments')}
+                      className="p-3 bg-amber-50/60 rounded-xl border border-amber-200/80 hover:bg-amber-100/60 transition-colors cursor-pointer flex items-center justify-between mt-2"
+                    >
+                      <div className="flex items-center gap-2">
+                        <MessageCircle className="w-4 h-4 text-[#7a1523]" />
+                        <span className="text-xs font-semibold text-[#38070e]">
+                          {getRecipeComments(selectedRecipeDetail.id).length > 0
+                            ? `Lihat ${getRecipeComments(selectedRecipeDetail.id).length} diskusi koki lainnya`
+                            : 'Belum ada komentar. Beri ulasan atau tips pertama!'}
                         </span>
-                        <span>{step}</span>
-                      </li>
-                    ))}
-                  </ol>
-                </div>
+                      </div>
+                      <span className="text-xs font-bold text-[#7a1523] hover:underline">
+                        Tulis Komentar →
+                      </span>
+                    </div>
+                  </div>
+                ) : (
+                  /* TAB 2: KOMENTAR & ULASAN KOKI LAIN */
+                  <div className="flex-1 flex flex-col justify-between">
+                    <div>
+                      <div className="flex items-center justify-between pb-2 mb-3 border-b border-[#7a1523]/10">
+                        <div>
+                          <h4 className="text-sm font-serif font-bold text-[#38070e] flex items-center gap-1.5">
+                            <span>💬 Komentar & Ulasan Masakan</span>
+                            <span className="text-xs font-mono font-normal text-stone-400">
+                              ({getRecipeComments(selectedRecipeDetail.id).length})
+                            </span>
+                          </h4>
+                          <p className="text-[11px] text-stone-500">
+                            Diskusi resep, rasa, dan tips memasak dari sesama koki
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Comments List */}
+                      <div className="space-y-3 max-h-[36vh] sm:max-h-[42vh] overflow-y-auto pr-1.5 custom-scroll">
+                        {getRecipeComments(selectedRecipeDetail.id).length === 0 ? (
+                          <div className="text-center py-8 bg-[#fffdfa] rounded-xl border border-dashed border-[#7a1523]/20">
+                            <MessageCircle className="w-8 h-8 text-stone-300 mx-auto mb-2" />
+                            <p className="text-xs font-semibold text-stone-600">
+                              Belum ada komentar untuk resep ini.
+                            </p>
+                            <p className="text-[11px] text-stone-400 mt-0.5">
+                              Jadilah yang pertama memberikan ulasan atau tips memasak!
+                            </p>
+                          </div>
+                        ) : (
+                          getRecipeComments(selectedRecipeDetail.id).map((c) => {
+                            const isMyComment =
+                              c.userId === user.id ||
+                              (user.username && c.user?.username === user.username);
+
+                            return (
+                              <div
+                                key={c.id}
+                                className="p-3 bg-white rounded-xl border border-[#7a1523]/10 shadow-2xs hover:border-[#7a1523]/25 transition-all group"
+                              >
+                                <div className="flex items-start gap-2.5">
+                                  {/* Profile Picture / Avatar (PP) */}
+                                  <div className="shrink-0">
+                                    {c.user?.avatarUrl ? (
+                                      <img
+                                        src={c.user.avatarUrl}
+                                        alt={c.user.username}
+                                        className="w-8 h-8 rounded-full object-cover border border-[#7a1523]/20 shadow-xs"
+                                      />
+                                    ) : (
+                                      <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#7a1523] to-[#420810] text-amber-200 font-bold flex items-center justify-center text-xs shadow-xs border border-amber-400/30">
+                                        {c.user?.displayName?.charAt(0).toUpperCase() ||
+                                          c.user?.username?.charAt(0).toUpperCase() ||
+                                          'K'}
+                                      </div>
+                                    )}
+                                  </div>
+
+                                  {/* Content & Meta (USN & Waktu) */}
+                                  <div className="flex-1 min-w-0">
+                                    <div className="flex items-center justify-between gap-1">
+                                      <div className="flex items-center gap-1.5 flex-wrap">
+                                        {/* Display Name */}
+                                        <span className="text-xs font-bold text-[#38070e] truncate max-w-[140px]">
+                                          {c.user?.displayName || c.user?.username || 'Koki Tamu'}
+                                        </span>
+                                        {/* Username Handle (USN) */}
+                                        <span className="text-[11px] text-[#7a1523] font-mono font-medium">
+                                          @{c.user?.username || 'user'}
+                                        </span>
+                                        {/* Separator & Waktu Kapan Komen */}
+                                        <span className="text-[10px] text-stone-400">•</span>
+                                        <span className="text-[10px] text-stone-400 font-sans" title={c.createdAt}>
+                                          {formatCommentTime(c.createdAt)}
+                                        </span>
+                                      </div>
+
+                                      {/* Action buttons (Delete if mine) */}
+                                      {isMyComment && (
+                                        <button
+                                          type="button"
+                                          onClick={() => handleDeleteComment(selectedRecipeDetail.id, c.id)}
+                                          className="text-stone-400 hover:text-rose-600 p-1 rounded-md hover:bg-rose-50 transition-colors opacity-70 group-hover:opacity-100 cursor-pointer"
+                                          title="Hapus komentar Anda"
+                                        >
+                                          <Trash2 className="w-3 h-3" />
+                                        </button>
+                                      )}
+                                    </div>
+
+                                    {/* Comment Text */}
+                                    <p className="text-xs text-stone-700 mt-1 leading-relaxed break-words">
+                                      {c.content}
+                                    </p>
+
+                                    {/* Like comment button */}
+                                    <div className="mt-1.5 flex items-center gap-3">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleToggleLikeComment(selectedRecipeDetail.id, c.id)}
+                                        className={`inline-flex items-center gap-1 text-[10px] font-semibold transition-colors cursor-pointer ${
+                                          c.isLiked ? 'text-rose-600' : 'text-stone-400 hover:text-rose-600'
+                                        }`}
+                                      >
+                                        <Heart
+                                          className={`w-3 h-3 ${c.isLiked ? 'fill-rose-600 text-rose-600' : ''}`}
+                                        />
+                                        <span>{c.likeCount || 0}</span>
+                                      </button>
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Comment Input Box (Bawah) */}
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        handleAddComment(selectedRecipeDetail.id);
+                      }}
+                      className="mt-4 pt-3 border-t border-[#7a1523]/15"
+                    >
+                      <div className="flex items-center gap-2">
+                        {/* Current User PP */}
+                        <div className="shrink-0">
+                          {user.avatarUrl ? (
+                            <img
+                              src={user.avatarUrl}
+                              alt="PP Anda"
+                              className="w-8 h-8 rounded-full object-cover border border-[#7a1523]/30"
+                            />
+                          ) : (
+                            <div className="w-8 h-8 rounded-full bg-[#7a1523] text-amber-200 font-bold flex items-center justify-center text-xs">
+                              {user.displayName?.charAt(0).toUpperCase() ||
+                                user.username?.charAt(0).toUpperCase() ||
+                                'K'}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Input Text */}
+                        <div className="relative flex-1">
+                          <input
+                            type="text"
+                            value={commentInputText}
+                            onChange={(e) => setCommentInputText(e.target.value)}
+                            placeholder="Tulis komentar atau tanya tips resep ini..."
+                            className="w-full py-2 pl-3 pr-9 text-xs bg-white border border-[#7a1523]/25 rounded-xl text-stone-800 placeholder-stone-400 focus:ring-2 focus:ring-[#7a1523]/30 focus:border-[#7a1523]"
+                          />
+                          <button
+                            type="submit"
+                            disabled={!commentInputText.trim()}
+                            className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1.5 text-white bg-[#7a1523] hover:bg-[#600f1a] disabled:opacity-40 disabled:hover:bg-[#7a1523] rounded-lg transition-all cursor-pointer shadow-2xs"
+                            title="Kirim Komentar"
+                          >
+                            <Send className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between mt-1 px-1 text-[10px] text-stone-400">
+                        <span>
+                          Komentar sebagai <b className="text-stone-600">@{user.username || 'user'}</b>
+                        </span>
+                        <span>Tekan Enter untuk kirim</span>
+                      </div>
+                    </form>
+                  </div>
+                )}
               </div>
 
               <div className="mt-5 pt-3 border-t border-[#7a1523]/15 flex items-center justify-end">
                 <button
+                  type="button"
                   onClick={() => setSelectedRecipeDetail(null)}
-                  className="px-4 py-1.5 rounded-lg bg-[#7a1523] text-white text-xs font-bold cursor-pointer"
+                  className="px-4 py-1.5 rounded-lg bg-[#7a1523] text-white text-xs font-bold cursor-pointer hover:bg-[#600f1a] transition-colors"
                 >
                   Tutup
                 </button>

@@ -10,7 +10,7 @@ export class MailService {
   constructor(private readonly configService: ConfigService) {
     const host = this.configService.get<string>('SMTP_HOST');
     const user = this.configService.get<string>('SMTP_USER');
-    const pass = this.configService.get<string>('SMTP_PASS');
+    const pass = this.configService.get<string>('SMTP_PASS') || this.configService.get<string>('SMTP_KEY');
 
     if (host && user && pass && !host.includes('your-email')) {
       this.transporter = nodemailer.createTransport({
@@ -28,18 +28,18 @@ export class MailService {
   }
 
   async sendOtpEmail(toEmail: string, otpCode: string, type: string = 'REGISTRATION'): Promise<boolean> {
-    const fromName = this.configService.get<string>('SMTP_FROM_NAME', 'DapurTikTok');
-    const fromEmail = this.configService.get<string>('SMTP_FROM_EMAIL', 'noreply@dapurtiktok.com');
+    const fromName = this.configService.get<string>('SMTP_FROM_NAME', 'Warisan Sendok');
+    const fromEmail = this.configService.get<string>('SMTP_FROM_EMAIL') || this.configService.get<string>('SMTP_FROM', 'mmamm0403@gmail.com');
 
     const htmlContent = `
       <div style="font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; background-color: #ffffff;">
         <div style="text-align: center; margin-bottom: 20px;">
-          <h2 style="color: #ff2a5f; margin: 0; font-size: 26px;">🍳 DapurTikTok</h2>
-          <p style="color: #64748b; font-size: 14px; margin-top: 4px;">Platform Video Resep Masak Kekinian</p>
+          <h2 style="color: #7a1523; margin: 0; font-size: 26px;">🥄 Warisan Sendok</h2>
+          <p style="color: #64748b; font-size: 14px; margin-top: 4px;">Platform Video Resep Masakan & Edukasi Kuliner Nusantara</p>
         </div>
-        <div style="background: #fff5f7; border-radius: 8px; padding: 18px; text-align: center; margin-bottom: 20px;">
+        <div style="background: #fcedef; border-radius: 8px; padding: 18px; text-align: center; margin-bottom: 20px;">
           <p style="margin: 0; color: #475569; font-size: 14px;">Kode verifikasi OTP untuk ${type === 'REGISTRATION' ? 'Pendaftaran Akun Baru' : 'Masuk Akun'}:</p>
-          <h1 style="color: #ff2a5f; font-size: 38px; letter-spacing: 8px; margin: 12px 0;">${otpCode}</h1>
+          <h1 style="color: #7a1523; font-size: 38px; letter-spacing: 8px; margin: 12px 0;">${otpCode}</h1>
           <p style="margin: 0; color: #94a3b8; font-size: 12px;">Kode ini hanya berlaku selama 5 menit. Jangan bagikan kepada siapa pun!</p>
         </div>
         <p style="color: #64748b; font-size: 12px; text-align: center; margin-top: 24px;">
@@ -53,7 +53,7 @@ export class MailService {
         await this.transporter.sendMail({
           from: `"${fromName}" <${fromEmail}>`,
           to: toEmail,
-          subject: `[${otpCode}] Kode OTP Verifikasi DapurTikTok`,
+          subject: `[${otpCode}] Kode OTP Verifikasi Warisan Sendok`,
           html: htmlContent,
         });
         this.logger.log(`📬 OTP email successfully sent to ${toEmail}`);
@@ -79,3 +79,4 @@ export class MailService {
     }
   }
 }
+

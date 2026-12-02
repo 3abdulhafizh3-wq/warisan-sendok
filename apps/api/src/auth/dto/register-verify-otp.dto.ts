@@ -31,3 +31,4 @@ export class RegisterVerifyOtpDto {
   @Length(6, 100)
   password?: string;
 }
+

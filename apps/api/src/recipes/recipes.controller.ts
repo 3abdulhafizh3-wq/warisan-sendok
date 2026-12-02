@@ -36,6 +36,14 @@ export class RecipesController {
   }
 
   @Public()
+  @Get()
+  @ApiOperation({ summary: 'Daftar resep (Feed)' })
+  async findAll(@Query() query: QueryRecipeDto, @Req() req: Request) {
+    const currentUserId = (req.user as any)?.id;
+    return this.recipesService.getFeed(query, currentUserId);
+  }
+
+  @Public()
   @Get('feed')
   @ApiOperation({
     summary: 'Feed video TikTok (For You, Following, Trending)',
@@ -92,3 +100,4 @@ export class RecipesController {
     return this.recipesService.delete(recipeId, userId);
   }
 }
+
