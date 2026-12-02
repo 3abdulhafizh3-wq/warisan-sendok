@@ -23,6 +23,7 @@ import {
   ExternalLink,
   Camera
 } from 'lucide-react';
+import { apiUrl } from '../lib/api';
 import { UserRecipe } from './MainDashboard';
 import { ALL_195_COUNTRIES } from '../data/countries195';
 
@@ -111,7 +112,7 @@ export const AccountSidebar: React.FC<AccountSidebarProps> = ({
         try {
           const token = localStorage.getItem('dapur_token');
           if (token) {
-            fetch('/api/users/me', {
+            fetch(apiUrl('/api/users/me'), {
               method: 'PATCH',
               headers: {
                 'Content-Type': 'application/json',
@@ -188,7 +189,7 @@ export const AccountSidebar: React.FC<AccountSidebarProps> = ({
     try {
       const token = localStorage.getItem('dapur_token');
       if (token) {
-        fetch('/api/users/me', {
+        fetch(apiUrl('/api/users/me'), {
           method: 'PATCH',
           headers: {
             'Content-Type': 'application/json',

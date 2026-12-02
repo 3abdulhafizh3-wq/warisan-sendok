@@ -9,6 +9,7 @@
     "dev:web": "pnpm --filter @dapur/web dev",
     "dev:api": "pnpm --filter @dapur/api start:dev",
     "build": "pnpm --filter @dapur/database build && pnpm --filter @dapur/api build && pnpm --filter @dapur/web build",
+    "postinstall": "pnpm --filter @dapur/database db:generate && pnpm --filter @dapur/database build",
     "start": "pnpm --filter @dapur/api start:prod",
     "db:generate": "pnpm --filter @dapur/database db:generate",
     "db:push": "pnpm --filter @dapur/database db:push",

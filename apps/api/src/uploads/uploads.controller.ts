@@ -12,9 +12,15 @@ import { extname, join } from 'path';
 import { existsSync, mkdirSync } from 'fs';
 import { UploadsService } from './uploads.service';
 
-const uploadBaseDir = join(process.cwd(), 'uploads');
-if (!existsSync(uploadBaseDir)) {
-  mkdirSync(uploadBaseDir, { recursive: true });
+const uploadBaseDir = process.env.VERCEL
+  ? join('/tmp', 'uploads')
+  : join(process.cwd(), 'uploads');
+try {
+  if (!existsSync(uploadBaseDir)) {
+    mkdirSync(uploadBaseDir, { recursive: true });
+  }
+} catch {
+  // Ignore on read-only environments; destination callback will create subdir lazily
 }
 
 @ApiTags('Uploads (Media Files)')

@@ -10,14 +10,29 @@ async function bootstrap() {
   const logger = new Logger('Bootstrap');
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
-  // Pastikan folder uploads ada
-  const uploadsDir = join(process.cwd(), 'uploads');
-  if (!existsSync(uploadsDir)) {
-    mkdirSync(uploadsDir, { recursive: true });
+  // Pastikan folder uploads ada (gunakan /tmp di Vercel serverless karena cwd read-only)
+  const uploadsDir = process.env.VERCEL
+    ? join('/tmp', 'uploads')
+    : join(process.cwd(), 'uploads');
+  try {
+    if (!existsSync(uploadsDir)) {
+      mkdirSync(uploadsDir, { recursive: true });
+    }
+    // Serve file upload secara statis (untuk video & foto bahan)
+    app.useStaticAssets(uploadsDir, {
+      prefix: '/uploads/',
+    });
+  } catch (err) {
+    logger.warn(`Melewati pembuatan folder uploads lokal: ${(err as Error).message}`);
   }
-  // Serve file upload secara statis (untuk video & foto bahan)
-  app.useStaticAssets(uploadsDir, {
-    prefix: '/uploads/',
+
+  // Healthcheck root path agar kunjungan langsung ke domain BE tidak 404
+  app.getHttpAdapter().get('/', (_req: any, res: any) => {
+    res.json({
+      status: 'ok',
+      service: 'Warisan Sendok API',
+      docs: '/api/docs',
+    });
   });
 
   // Enable CORS

@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { ALL_195_COUNTRIES, Country195Item } from '../data/countries195';
 import { AccountSidebar, UserAccountData } from './AccountSidebar';
+import { apiUrl } from '../lib/api';
 
 interface MainDashboardProps {
   user: UserAccountData;
@@ -196,7 +197,7 @@ export const MainDashboard: React.FC<MainDashboardProps> = ({ user, onUpdateUser
     // Sync to backend API in background
     try {
       const token = localStorage.getItem('dapur_token');
-      await fetch(`/api/recipes/${recipeId}/like`, {
+      await fetch(apiUrl(`/api/recipes/${recipeId}/like`), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -243,7 +244,7 @@ export const MainDashboard: React.FC<MainDashboardProps> = ({ user, onUpdateUser
     // Sync to backend API in background
     try {
       const token = localStorage.getItem('dapur_token');
-      await fetch(`/api/recipes/${recipeId}/comments`, {
+      await fetch(apiUrl(`/api/recipes/${recipeId}/comments`), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -270,7 +271,7 @@ export const MainDashboard: React.FC<MainDashboardProps> = ({ user, onUpdateUser
 
     try {
       const token = localStorage.getItem('dapur_token');
-      await fetch(`/api/comments/${commentId}`, {
+      await fetch(apiUrl(`/api/comments/${commentId}`), {
         method: 'DELETE',
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -301,7 +302,7 @@ export const MainDashboard: React.FC<MainDashboardProps> = ({ user, onUpdateUser
 
     try {
       const token = localStorage.getItem('dapur_token');
-      await fetch(`/api/comments/${commentId}/like`, {
+      await fetch(apiUrl(`/api/comments/${commentId}/like`), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -544,7 +545,7 @@ export const MainDashboard: React.FC<MainDashboardProps> = ({ user, onUpdateUser
 
     // Optional sync to backend API if running
     try {
-      fetch('/api/recipes', {
+      fetch(apiUrl('/api/recipes'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

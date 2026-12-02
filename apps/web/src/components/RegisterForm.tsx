@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Mail, Lock, User, AtSign, KeyRound, ArrowLeft, Send, CheckCircle2, AlertCircle } from 'lucide-react';
 import { RegisterFormData, AuthStateMessage } from '../types';
+import { apiUrl } from '../lib/api';
 
 interface RegisterFormProps {
   onSwitchToLogin: () => void;
@@ -38,7 +39,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
 
     setIsLoading(true);
     try {
-      const response = await fetch('/api/auth/register/request-otp', {
+      const response = await fetch(apiUrl('/api/auth/register/request-otp'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -86,7 +87,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
 
     setIsLoading(true);
     try {
-      const response = await fetch('/api/auth/register/verify-otp', {
+      const response = await fetch(apiUrl('/api/auth/register/verify-otp'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
