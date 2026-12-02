@@ -60,11 +60,11 @@ async function bootstrap() {
   const config = new DocumentBuilder()
     .setTitle('🍳 DapurTikTok API - Resep & Video Masak')
     .setDescription(
-      'API Backend untuk platform video tutorial resep masakan ala TikTok, mendukung unggah video, foto bahan-bahan, interaksi komentar, suka, dan autentikasi OTP/Google OAuth.',
+      'API Backend untuk platform video tutorial resep masakan ala TikTok, mendukung unggah video, foto bahan-bahan, interaksi komentar, suka, dan autentikasi OTP.',
     )
     .setVersion('1.0')
     .addBearerAuth()
-    .addTag('Authentication', 'Registrasi OTP, Google OAuth & Login')
+    .addTag('Authentication', 'Registrasi OTP & Login')
     .addTag('Recipes (TikTok Video Posts)', 'Video tutorial masak, foto bahan & instruksi')
     .addTag('Comments', 'Komentar video & balasan komentar')
     .addTag('Users & Creators', 'Profil creator, followers, & simpan resep favorit')

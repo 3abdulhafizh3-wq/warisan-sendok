@@ -1,4 +1,4 @@
-import { PrismaClient, AuthProvider, Role, DifficultyLevel, RecipeCategory, RecipeStatus } from '@prisma/client';
+import { PrismaClient, Role, DifficultyLevel, RecipeCategory, RecipeStatus } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
@@ -16,8 +16,6 @@ async function main() {
       bio: 'Sharing secret recipes & cooking hacks 🔥 | TikTok Food Creator',
       avatarUrl: 'https://images.unsplash.com/photo-1577219491135-ce391730fb2c?w=400&auto=format&fit=crop&q=80',
       coverUrl: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=1200&auto=format&fit=crop&q=80',
-      authProvider: AuthProvider.GOOGLE,
-      googleId: 'google-oauth2|10928374918237',
       isEmailVerified: true,
       role: Role.CREATOR,
     },
@@ -32,7 +30,6 @@ async function main() {
       displayName: 'Budi Santoso',
       bio: 'Suka masak resep simpel anak kos 🍳',
       avatarUrl: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=400&auto=format&fit=crop&q=80',
-      authProvider: AuthProvider.LOCAL,
       isEmailVerified: true,
       role: Role.USER,
     },

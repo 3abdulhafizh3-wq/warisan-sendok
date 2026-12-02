@@ -25,7 +25,6 @@ export class UsersService {
         avatarUrl: true,
         coverUrl: true,
         role: true,
-        authProvider: true,
         createdAt: true,
         _count: {
           select: {

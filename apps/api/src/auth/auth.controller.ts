@@ -5,18 +5,12 @@ import {
   HttpCode,
   HttpStatus,
   Post,
-  Req,
-  Res,
-  UseGuards,
 } from '@nestjs/common';
-import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
-import { Response } from 'express';
 import { AuthService } from './auth.service';
 import { RegisterRequestOtpDto } from './dto/register-request-otp.dto';
 import { RegisterVerifyOtpDto } from './dto/register-verify-otp.dto';
 import { LoginDto } from './dto/login.dto';
-import { GoogleTokenLoginDto } from './dto/google-token-login.dto';
 import { Public } from '../common/decorators/public.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 
@@ -51,45 +45,9 @@ export class AuthController {
   @Public()
   @Post('login')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Login email & password lokal' })
+  @ApiOperation({ summary: 'Login email atau username & password' })
   async login(@Body() dto: LoginDto) {
     return this.authService.login(dto);
-  }
-
-  @Public()
-  @Get('google')
-  @UseGuards(AuthGuard('google'))
-  @ApiOperation({
-    summary: 'Login via Google OAuth 2.0 Redirect',
-    description: 'Mengalihkan user ke Google Consent Screen. Hanya akun yang sudah terdaftar yang diizinkan masuk.',
-  })
-  async googleAuth() {
-    // Diproses oleh passport GoogleStrategy
-  }
-
-  @Public()
-  @Get('google/callback')
-  @UseGuards(AuthGuard('google'))
-  @ApiOperation({ summary: 'Callback Google OAuth' })
-  async googleAuthCallback(@Req() req: any, @Res() res: Response) {
-    const authResult = await this.authService.handleGoogleUser(req.user);
-
-    // Redirect ke frontend dengan token di URL query atau cookie
-    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
-    return res.redirect(
-      `${frontendUrl}/auth/callback?token=${authResult.accessToken}&userId=${authResult.user.id}`,
-    );
-  }
-
-  @Public()
-  @Post('google/token')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({
-    summary: 'Login Google via ID Token (Frontend Google SDK)',
-    description: 'Frontend mengirimkan Google idToken langsung. Sistem memeriksa apakah akun terdaftar dan mengembalikan JWT.',
-  })
-  async loginWithGoogleToken(@Body() dto: GoogleTokenLoginDto) {
-    return this.authService.loginWithGoogleToken(dto);
   }
 
   @Get('me')
@@ -102,4 +60,3 @@ export class AuthController {
     };
   }
 }
-

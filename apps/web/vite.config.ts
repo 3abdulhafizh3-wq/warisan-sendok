@@ -3,23 +3,7 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 
 export default defineConfig({
-  plugins: [
-    react(),
-    {
-      name: 'google-auth-redirect-guard',
-      configureServer(server) {
-        server.middlewares.use((req, res, next) => {
-          // If browser reloads or navigates directly to /api/auth/google, redirect back to home page
-          if (req.url?.startsWith('/api/auth/google')) {
-            res.writeHead(302, { Location: '/' });
-            res.end();
-            return;
-          }
-          next();
-        });
-      },
-    },
-  ],
+  plugins: [react()],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
@@ -35,4 +19,3 @@ export default defineConfig({
     },
   },
 });
-

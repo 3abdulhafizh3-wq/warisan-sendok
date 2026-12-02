@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Mail, Lock, User, AtSign, KeyRound, ArrowLeft, Send, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, User, AtSign, KeyRound, ArrowLeft, Send, CheckCircle2, AlertCircle } from 'lucide-react';
 import { RegisterFormData, AuthStateMessage } from '../types';
 import { apiUrl, parseResponseJson, extractErrorMessage } from '../lib/api';
 
@@ -21,6 +21,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
     otpCode: '',
   });
 
+  const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [message, setMessage] = useState<AuthStateMessage | null>(null);
 
@@ -278,7 +279,7 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
                   <Lock className="w-3.5 h-3.5 text-[#7a1523]/60" />
                 </div>
                 <input
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   required
                   minLength={6}
                   value={formData.password}
@@ -286,8 +287,21 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
                     setFormData({ ...formData, password: e.target.value })
                   }
                   placeholder="Minimal 6 karakter"
-                  className="w-full pl-8 pr-2.5 py-1.5 text-xs bg-[#faf6f0] border border-[#7a1523]/20 rounded-lg text-stone-800 placeholder-stone-400 focus:outline-hidden focus:ring-2 focus:ring-[#7a1523]/30 focus:border-[#7a1523] shadow-inner"
+                  className="w-full pl-8 pr-9 py-1.5 text-xs bg-[#faf6f0] border border-[#7a1523]/20 rounded-lg text-stone-800 placeholder-stone-400 focus:outline-hidden focus:ring-2 focus:ring-[#7a1523]/30 focus:border-[#7a1523] shadow-inner"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'}
+                  title={showPassword ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'}
+                  className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-stone-400 hover:text-[#7a1523] focus:outline-hidden cursor-pointer"
+                >
+                  {showPassword ? (
+                    <EyeOff className="w-3.5 h-3.5" />
+                  ) : (
+                    <Eye className="w-3.5 h-3.5" />
+                  )}
+                </button>
               </div>
             </div>
 

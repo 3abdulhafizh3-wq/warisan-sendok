@@ -20,11 +20,6 @@ enum Role {
   ADMIN
 }
 
-enum AuthProvider {
-  LOCAL
-  GOOGLE
-}
-
 enum OtpType {
   REGISTRATION
   LOGIN
@@ -68,9 +63,7 @@ model User {
   bio             String?      @db.Text
   avatarUrl       String?
   coverUrl        String?
-  passwordHash    String?      // Optional for Google OAuth users
-  googleId        String?      @unique
-  authProvider    AuthProvider @default(LOCAL)
+  passwordHash    String?
   isEmailVerified Boolean      @default(false)
   role            Role         @default(USER)
 
@@ -91,7 +84,6 @@ model User {
 
   @@index([email])
   @@index([username])
-  @@index([googleId])
   @@map("users")
 }
 

@@ -14,8 +14,7 @@ import { MailService } from '../mail/mail.service';
 import { RegisterRequestOtpDto } from './dto/register-request-otp.dto';
 import { RegisterVerifyOtpDto } from './dto/register-verify-otp.dto';
 import { LoginDto } from './dto/login.dto';
-import { GoogleTokenLoginDto } from './dto/google-token-login.dto';
-import { AuthProvider, OtpType } from '@dapur/database';
+import { OtpType } from '@dapur/database';
 
 @Injectable()
 export class AuthService {
@@ -149,7 +148,6 @@ export class AuthService {
         username,
         displayName: dto.displayName,
         passwordHash,
-        authProvider: AuthProvider.LOCAL,
         isEmailVerified: true,
       },
       select: {
@@ -199,7 +197,7 @@ export class AuthService {
 
     if (!user.passwordHash) {
       throw new UnauthorizedException(
-        'Akun ini didaftarkan menggunakan Google Sign-In. Silakan login dengan tombol Google.',
+        'Akun ini belum memiliki kata sandi. Silakan atur atau daftar ulang dengan OTP.',
       );
     }
 
@@ -223,100 +221,6 @@ export class AuthService {
       },
       ...tokens,
     };
-  }
-
-  /**
-   * Google OAuth Callback handler (Untuk alur passport OAuth 2.0)
-   */
-  async handleGoogleUser(user: any) {
-    const tokens = this.generateTokens(user.id, user.email, user.username, user.role);
-    return {
-      success: true,
-      message: 'Login Google berhasil',
-      user: {
-        id: user.id,
-        email: user.email,
-        username: user.username,
-        displayName: user.displayName,
-        avatarUrl: user.avatarUrl,
-        role: user.role,
-      },
-      ...tokens,
-    };
-  }
-
-  /**
-   * Google Token Login (Memvalidasi Google Token dari frontend Next.js/React)
-   * Hanya mengizinkan akun Google yang sudah terdaftar!
-   */
-  async loginWithGoogleToken(dto: GoogleTokenLoginDto) {
-    try {
-      // Verifikasi token ke Google tokeninfo endpoint
-      const response = await fetch(
-        `https://oauth2.googleapis.com/tokeninfo?id_token=${dto.idToken}`,
-      );
-      if (!response.ok) {
-        throw new UnauthorizedException('Google ID Token tidak valid atau kedaluwarsa');
-      }
-
-      const payload = await response.json();
-      const email = payload.email?.toLowerCase();
-      const googleId = payload.sub;
-
-      if (!email) {
-        throw new UnauthorizedException('Gagal mengambil data email dari token Google');
-      }
-
-      // Aturan penting: Cek apakah user sudah terdaftar di sistem!
-      const existingUser = await this.prisma.user.findFirst({
-        where: {
-          OR: [{ googleId }, { email }],
-        },
-      });
-
-      if (!existingUser) {
-        throw new UnauthorizedException(
-          `Akun Google (${email}) belum terdaftar di sistem kami. Silakan register terlebih dahulu dengan kode OTP!`,
-        );
-      }
-
-      // Hubungkan googleId jika belum terkait
-      if (!existingUser.googleId) {
-        await this.prisma.user.update({
-          where: { id: existingUser.id },
-          data: {
-            googleId,
-            isEmailVerified: true,
-            avatarUrl: existingUser.avatarUrl || payload.picture,
-          },
-        });
-      }
-
-      const tokens = this.generateTokens(
-        existingUser.id,
-        existingUser.email,
-        existingUser.username,
-        existingUser.role,
-      );
-
-      return {
-        success: true,
-        message: 'Login Google berhasil',
-        user: {
-          id: existingUser.id,
-          email: existingUser.email,
-          username: existingUser.username,
-          displayName: existingUser.displayName,
-          avatarUrl: existingUser.avatarUrl || payload.picture,
-          role: existingUser.role,
-        },
-        ...tokens,
-      };
-    } catch (error) {
-      if (error instanceof UnauthorizedException) throw error;
-      this.logger.error('Error verifying Google Token:', error);
-      throw new UnauthorizedException('Gagal memverifikasi Google Token');
-    }
   }
 
   private generateTokens(userId: string, email: string, username: string, role: string) {
