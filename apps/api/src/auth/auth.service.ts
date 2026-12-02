@@ -175,13 +175,22 @@ export class AuthService {
   }
 
   /**
-   * Login Standar menggunakan Email & Password
+   * Login Standar menggunakan Email atau Username & Password
    */
   async login(dto: LoginDto) {
-    const email = dto.email.toLowerCase().trim();
+    const identifier = (dto.emailOrUsername || dto.email || '')
+      .toLowerCase()
+      .trim()
+      .replace(/^@/, '');
 
-    const user = await this.prisma.user.findUnique({
-      where: { email },
+    if (!identifier) {
+      throw new BadRequestException('Email atau username tidak boleh kosong');
+    }
+
+    const user = await this.prisma.user.findFirst({
+      where: {
+        OR: [{ email: identifier }, { username: identifier }],
+      },
     });
 
     if (!user) {

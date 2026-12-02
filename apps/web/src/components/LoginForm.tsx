@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Mail, Lock, Eye, EyeOff, LogIn, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { LoginFormData, AuthStateMessage } from '../types';
 import { UserAccountData } from './AccountSidebar';
-import { apiUrl } from '../lib/api';
+import { apiUrl, parseResponseJson, extractErrorMessage } from '../lib/api';
 
 declare global {
   interface Window {
@@ -119,10 +119,10 @@ export const LoginForm: React.FC<LoginFormProps> = ({
         }),
       });
 
-      const data = await response.json();
+      const data = await parseResponseJson(response);
 
       if (!response.ok) {
-        throw new Error(data.message || 'Gagal masuk. Periksa kembali akun Anda.');
+        throw new Error(extractErrorMessage(data, 'Gagal masuk. Periksa kembali akun Anda.'));
       }
 
       setMessage({

@@ -18,6 +18,9 @@ export class MailService {
         port: Number(this.configService.get<number>('SMTP_PORT', 587)),
         secure: this.configService.get<string>('SMTP_SECURE') === 'true',
         auth: { user, pass },
+        connectionTimeout: 5000,
+        greetingTimeout: 5000,
+        socketTimeout: 7000,
       });
       this.logger.log('📧 SMTP Transporter initialized successfully');
     } else {

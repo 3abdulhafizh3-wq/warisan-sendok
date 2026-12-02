@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Mail, Lock, User, AtSign, KeyRound, ArrowLeft, Send, CheckCircle2, AlertCircle } from 'lucide-react';
 import { RegisterFormData, AuthStateMessage } from '../types';
-import { apiUrl } from '../lib/api';
+import { apiUrl, parseResponseJson, extractErrorMessage } from '../lib/api';
 
 interface RegisterFormProps {
   onSwitchToLogin: () => void;
@@ -50,10 +50,10 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
         }),
       });
 
-      const data = await response.json();
+      const data = await parseResponseJson(response);
 
       if (!response.ok) {
-        throw new Error(data.message || 'Gagal mengirim kode OTP verifikasi.');
+        throw new Error(extractErrorMessage(data, 'Gagal mengirim kode OTP verifikasi.'));
       }
 
       setStep('verify-otp');
@@ -99,10 +99,10 @@ export const RegisterForm: React.FC<RegisterFormProps> = ({
         }),
       });
 
-      const data = await response.json();
+      const data = await parseResponseJson(response);
 
       if (!response.ok) {
-        throw new Error(data.message || 'Kode OTP tidak valid atau telah kedaluwarsa.');
+        throw new Error(extractErrorMessage(data, 'Kode OTP tidak valid atau telah kedaluwarsa.'));
       }
 
       setMessage({
